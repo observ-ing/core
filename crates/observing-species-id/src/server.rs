@@ -74,14 +74,30 @@ async fn identify(State(state): State<SharedState>, Json(body): Json<IdentifyReq
             }
         };
 
+    if let Some(crop) = &body.crop {
+        if let Err(message) = crop.validate() {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(ErrorResponse {
+                    error: format!("Invalid crop: {}", message),
+                }),
+            )
+                .into_response();
+        }
+    }
+
     // Run inference (blocking CPU work — spawn on blocking thread pool)
     let model = state.clone();
     let limit = body.limit.min(20); // Cap at 20 suggestions
     let lat_lon = parse_lat_lon(&body);
+    let crop = body.crop;
 
-    let result =
-        tokio::task::spawn_blocking(move || model.model.identify(&image_bytes, lat_lon, limit))
-            .await;
+    let result = tokio::task::spawn_blocking(move || {
+        model
+            .model
+            .identify(&image_bytes, crop.as_ref(), lat_lon, limit)
+    })
+    .await;
 
     match result {
         Ok(Ok(Identification {
@@ -91,6 +107,7 @@ async fn identify(State(state): State<SharedState>, Json(body): Json<IdentifyReq
             let elapsed = start.elapsed();
             info!(
                 suggestions = suggestions.len(),
+                cropped = crop.is_some(),
                 fallback_rank = ?fallback.as_ref().map(|f| f.rank),
                 fallback_confidence = ?fallback.as_ref().map(|f| f.confidence),
                 inference_ms = elapsed.as_millis(),
@@ -169,6 +186,7 @@ mod tests {
             latitude: lat,
             longitude: lon,
             limit: 5,
+            crop: None,
         }
     }
 

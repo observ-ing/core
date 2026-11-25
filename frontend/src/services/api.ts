@@ -615,6 +615,11 @@ export async function identifySpecies(data: {
   longitude?: number;
   limit?: number;
   /**
+   * Region of the image to identify, as fractions (0–1) of the displayed
+   * image's width and height from the top-left. Omit to use the whole image.
+   */
+  crop?: { x: number; y: number; width: number; height: number };
+  /**
    * Route to the faster live-loop model (ViT-L). The continuous camera preview
    * sets this; the upload/capture re-ID leaves it unset so it gets the
    * full-accuracy model.
