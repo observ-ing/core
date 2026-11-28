@@ -717,7 +717,8 @@ test "a new observation takes a typed name, a time zone and links elsewhere"
   clock data
   clock settle
   expect text "detail-title" == "Gavia nova"
-  // 8:30 at UTC-7, shown in the test's UTC.
+  // 8:30 at UTC-7, shown in UTC: the date is formatted in the data module's
+  // zone, the machine's, which `time-zone` doesn't set (run with TZ=UTC).
   expect text "detail-date" == "May 4, 2026 at 3:30 PM"
   expect tree has "external-iNaturalist"
   expect text "external-record" == "Also recorded as at://did:plc:fixtureother/org.example.sighting/1"
