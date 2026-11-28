@@ -454,6 +454,8 @@ component App
   state homePages = 1
   state commentDraft = ""
   state idQuery = ""
+  // The photo Visual ID looks at on the Identify page: "" until it's asked for.
+  state idPhoto = ""
   state notePages = 1
   // The new observation being made: what the person set; the photo fills in the rest.
   state newPhotos = []
@@ -530,6 +532,8 @@ component App
   resource unread = unreadCount(account.did) as shape Count else empty()
   resource prefs = loadPreferences(account.did) as shape Prefs else empty()
   resource idFound = searchTaxa(idQuery) as shape TaxonRow[] else empty()
+  resource idSuggestions = suggestForPhoto(idPhoto, detail.latitude, detail.longitude, detail.hasLocation) as shape Suggestion[] else empty()
+  derive detailPhoto = match detail.photos.at(0) { case some(p) => p.url, case none => "" }
   mutation liked as shape Reply refreshes detail
   mutation commented as shape Reply refreshes detail then afterComment
   mutation identified as shape Reply refreshes detail, feed, home then afterIdentify
@@ -774,9 +778,12 @@ component App
       nav = select(nav, "account")
     else
       idQuery = ""
+      idPhoto = ""
       nav = push(nav, path("identify", detail.did, detail.rkey))
   action searchId(v: string)
     idQuery = v
+  action visualId
+    idPhoto = detailPhoto
   action pickId(scientificName: string, rank: string, kingdom: string)
     if not pending(identified)
       send identified = addIdentification(detail.uri, detail.cid, scientificName, rank, kingdom)
@@ -1658,6 +1665,25 @@ component App
                     input type="search" value=idQuery input=searchId placeholder="Species, genus, family…" aria-label="Search taxa to identify"
                       testId="identify-search" width="100%"
                   list id="identify-list" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+                    // As on the web: the model's suggestions for the first photo, until a name is typed.
+                    if detailPhoto != "" and idQuery.trim().length < 2
+                      section
+                        if idPhoto == ""
+                          button press=visualId testId="identify-visual-id"
+                            image "symbol:sparkles"
+                            text "Visual ID"
+                        else
+                          for sg, n in idSuggestions key=sg.scientificName
+                            if sg.above != ""
+                              text sg.above font="-exact-footnote" color="-exact-secondary-label" testId="identify-species-label"
+                            button press=pickId(sg.scientificName, sg.rank, sg.kingdom) disabled=pending(identified) testId=`identify-suggestion-${n}`
+                              text (sg.commonName != "" ? `${sg.commonName} · ${sg.scientificName}` : sg.scientificName) flex=1 min-width=0 testId=`identify-suggestion-name-${n}`
+                              text (sg.fallback ? `${capitalized(sg.rank)} · ${sg.confidence}% likely` : sg.inRange ? `${sg.confidence}%` : `${sg.confidence}% · out of range`) color="-exact-secondary-label" testId=`identify-suggestion-score-${n}`
+                          if idSuggestions.length == 0
+                            row
+                              text (pending(idSuggestions) ? "Looking at the photo…" : "No suggestions for this photo.") color="-exact-secondary-label" testId="identify-visual-note"
+                        footer
+                          text "Suggestions from the observation’s first photo."
                     section
                       for t, n in idFound key=`${t.kingdom}/${t.name}`
                         button press=pickId(t.scientificName, t.rank, t.kingdom) disabled=pending(identified) testId=`identify-${n}`

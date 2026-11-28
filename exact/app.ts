@@ -871,6 +871,21 @@ const sources: Sources = {
   },
   setLicense: ([license], store) => send('PUT', '/api/user/preferences', store, { defaultLicense: license || null }),
 
+  // --- Suggest an identification --------------------------------------------
+  // What the appview's model sees in an observation's photo (its URL), near its
+  // place when it has one: the Identify page's Visual ID.
+  suggestForPhoto: async ([url, latitude, longitude, placed], store, storage) => {
+    if (!url || !kept(store)) return [];
+    const response = await fetch(url, { headers: authHeaders(store), exactTimeout: 60000 });
+    if (!response.ok) return [];
+    let h = 0;
+    for (const c of url) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const path = `app:/tmp/upload/identify-${h.toString(36)}`;
+    await ensureUploadDir(storage);
+    await storage.fs.atomicWriteFile(path, new Uint8Array(await response.arrayBuffer()));
+    return suggest(path, placed ? { latitude, longitude } : null, store, storage, 5);
+  },
+
   // --- A new observation ---------------------------------------------------
   // Each picked photo: a small preview and what its EXIF says (when, where).
   describePhotos: ([paths], store, storage) => Promise.all(paths.map((p) => describe(p, store, storage))),

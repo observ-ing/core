@@ -390,6 +390,39 @@ test "an identification is suggested from search, then withdrawn"
   expect tree missing "ident-1"
   expect tree missing "withdraw-id"
 
+test "Visual ID suggests from the observation's photo, and a suggestion is the identification"
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  tap "tab-explore"
+  clock data
+  tap "obs-3mzucjhpluy22"
+  clock data
+  clock settle
+  tap "suggest-id"
+  clock settle
+  expect tree missing "identify-suggestion-0"
+  tap "identify-visual-id"
+  clock data
+  expect text "identify-suggestion-name-0" == "Eastern Newt · Notophthalmus viridescens"
+  expect text "identify-suggestion-score-0" == "91% · out of range"
+  expect text "identify-suggestion-name-1" == "California Newt · Taricha torosa"
+  // Typing a name swaps the suggestions for the search's results.
+  type "identify-search" "gavia"
+  clock data
+  expect tree missing "identify-suggestion-0"
+  type "identify-search" ""
+  expect tree has "identify-suggestion-0"
+  tap "identify-suggestion-0"
+  clock data
+  clock settle
+  expect tree has "ident-1"
+  expect text "toast" == "Your identification is saved."
+
 test "signed out, Agree opens Account instead"
   epoch "2026-11-09T23:00:00Z"
   clock data
