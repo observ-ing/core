@@ -109,9 +109,15 @@ exact/deploy/setup-exact.sh            # from the repo root; moves the checkout 
 cd exact
 bun exact.mjs web                      # the web dev loop, at http://127.0.0.1:8765/
 APPVIEW=https://observ.ing bun server.ts  # live data, in another terminal (omit APPVIEW for fixtures)
-bun exact.mjs test                     # stop server.ts first: test starts its own on fixtures/
+TZ=UTC bun exact.mjs test              # stop server.ts first: test starts its own on fixtures/
                                        # (CHROME=<path to Chrome> if Playwright's Chromium isn't installed)
 ```
+
+Run the tests with `TZ=UTC`, as CI does. A test's `time-zone` line sets the
+zone the view sees (`time.utcOffset`), but `app.ts` formats some dates with
+JavaScript's local-time `Date`, which follows the machine's zone. Elsewhere,
+"a new observation takes a typed name…" and "your own observation can be
+edited" fail by the zone's offset.
 
 To move to a newer Exact, change `EXACT_REV`, drop any patch that has landed,
 run `setup-exact.sh`, then `bun exact.mjs verify`.
