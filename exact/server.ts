@@ -58,7 +58,7 @@ const random = () => Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toS
 const bearer = (req: Request) => req.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
 const signedIn = (req: Request) => sessions.has(bearer(req));
 // Where the appview may send a code: the web host's callback page, or the native app's scheme.
-const allowedRedirect = (uri: string) => /^http:\/\/127\.0\.0\.1:\d+\/\.exact\/auth\/callback$/.test(uri) || uri === 'ing.observ.exactspike:/oauth';
+const allowedRedirect = (uri: string) => /^http:\/\/127\.0\.0\.1:\d+\/\.exact\/auth\/callback$/.test(uri) || uri === 'ing.observ.exact:/oauth';
 
 // What the fake person has done, laid over the recorded observations.
 type Detail = { occurrence: { uri: string; observer: unknown; likeCount?: number; viewerHasLiked?: boolean; identificationCount: number };
@@ -83,10 +83,36 @@ function overlay(d: Detail, viewer: boolean): Detail {
 }
 type CreateBody = { latitude?: number; longitude?: number; coordinateUncertaintyInMeters?: number; eventDate?: string;
   images?: { data: string; mimeType: string }[]; license?: string; scientificName?: string; taxonRank?: string; kingdom?: string;
-  occurrenceRemarks?: string };
+  occurrenceRemarks?: string; organismQuantity?: string; organismQuantityType?: string;
+  externalRecords?: { uri: string; service?: string }[] };
 const createdOnes = new Map<string, CreateBody>();
 let lastCreate: CreateBody | null = null;
+// Edits to recorded observations: the request, laid over the record as the
+// appview's ingester would, with a new CID.
+type UpdateBody = CreateBody & { uri: string; retainedBlobCids?: string[]; eventRemarks?: string };
+const edits = new Map<string, UpdateBody>();
+let lastUpdate: UpdateBody | null = null;
+function edited(d: Detail, r: UpdateBody): Detail {
+  const o = d.occurrence as Record<string, unknown> & Detail['occurrence'];
+  const images = ((o.images ?? []) as { url: string }[]).filter((img) => r.retainedBlobCids?.includes(img.url.split('/').at(-1) ?? ''))
+    .concat((r.images ?? []).map((_, i) => ({ url: `/media/blob/${PERSON.did}/bafyedit${i}`, license: r.license })) as never[]);
+  return { ...d, occurrence: { ...o, cid: `bafyedited${edits.size}`, eventDate: r.eventDate, occurrenceRemarks: r.occurrenceRemarks,
+    organismQuantity: r.organismQuantity, organismQuantityType: r.organismQuantityType, externalRecords: r.externalRecords ?? [],
+    location: { latitude: r.latitude, longitude: r.longitude, uncertaintyMeters: r.coordinateUncertaintyInMeters }, images,
+    ...(r.scientificName ? { effectiveTaxonomy: { scientificName: r.scientificName, rank: r.taxonRank, kingdom: r.kingdom } } : {}) } };
+}
 const isJpeg = (base64: string) => { try { const b = Buffer.from(base64, 'base64'); return b[0] === 0xff && b[1] === 0xd8; } catch { return false; } };
+// Whether a JPEG is taller than it is wide, read from its frame header.
+function isPortrait(base64: string) {
+  const b = Buffer.from(base64, 'base64');
+  for (let i = 2; i + 9 < b.length && b[i] === 0xff; i += 2 + b.readUInt16BE(i + 2)) {
+    const marker = b[i + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return b.readUInt16BE(i + 5) > b.readUInt16BE(i + 7);
+    }
+  }
+  return false;
+}
 // A made observation, answered the way the appview answers a recorded one.
 function createdDetail(uri: string, r: CreateBody) {
   return {
@@ -94,9 +120,9 @@ function createdDetail(uri: string, r: CreateBody) {
       uri, cid: 'bafyfixture', observer: PERSON, identificationCount: 0,
       effectiveTaxonomy: r.scientificName ? { scientificName: r.scientificName, rank: r.taxonRank, kingdom: r.kingdom } : undefined,
       eventDate: r.eventDate, location: { latitude: r.latitude, longitude: r.longitude, uncertaintyMeters: r.coordinateUncertaintyInMeters },
-      occurrenceRemarks: r.occurrenceRemarks,
+      occurrenceRemarks: r.occurrenceRemarks, organismQuantity: r.organismQuantity, organismQuantityType: r.organismQuantityType,
       images: (r.images ?? []).map((_, i) => ({ url: `/media/blob/${PERSON.did}/bafynew${i}`, license: r.license })),
-      externalRecords: [], createdAt: new Date().toISOString(), likeCount: 0,
+      externalRecords: r.externalRecords ?? [], createdAt: new Date().toISOString(), likeCount: 0,
       qualityIssues: r.scientificName ? [] : ['NO_CONSENSUS_ID'],
     },
     identifications: [], comments: [],
@@ -186,11 +212,22 @@ const fixtures: Record<string, (req: Request & { params: Record<string, string> 
   // every photo is a JPEG, so the tests see what the app really sent.
   '/api/occurrences': async (req) => {
     if (!signedIn(req)) return unauthorized();
+    if (req.method === 'PUT') {
+      const r = (await req.json()) as UpdateBody;
+      if (!r.uri?.endsWith(`/${OWN}`)) return Response.json({ error: 'You can only edit your own records' }, { status: 403, headers: CORS });
+      if ((r.images ?? []).some((i) => i.mimeType !== 'image/jpeg' || !isJpeg(i.data))) {
+        return Response.json({ error: 'every image must be a JPEG' }, { status: 400, headers: CORS });
+      }
+      lastUpdate = r;
+      edits.set(r.uri, r);
+      return Response.json({ uri: r.uri, cid: `bafyedited${edits.size}` }, { headers: CORS });
+    }
     const r = (await req.json()) as CreateBody;
     const problem =
       typeof r.latitude !== 'number' || typeof r.longitude !== 'number' ? 'latitude and longitude are required'
       : (r.images ?? []).some((i) => i.mimeType !== 'image/jpeg' || !isJpeg(i.data)) ? 'every image must be a JPEG'
-      : r.eventDate && Number.isNaN(Date.parse(r.eventDate)) ? 'eventDate must be a date'
+      // A date or an interval of them, as the appview takes.
+      : r.eventDate && r.eventDate.split('/').some((d) => Number.isNaN(Date.parse(d))) ? 'eventDate must be a date'
       : '';
     if (problem) return Response.json({ error: problem }, { status: 400, headers: CORS });
     const rkey = `new${createdOnes.size + 1}`;
@@ -201,6 +238,7 @@ const fixtures: Record<string, (req: Request & { params: Record<string, string> 
     return Response.json({ success: true, uri, cid: 'bafyfixture' }, { headers: CORS });
   },
   // What the test made last, for a test to read back (`request GET "/__fixture/last-create"`).
+  '/__fixture/last-update': () => Response.json(lastUpdate ? { ...lastUpdate, images: (lastUpdate.images ?? []).length } : null, { headers: CORS }),
   '/__fixture/last-create': () => Response.json(lastCreate ? { ...lastCreate, images: (lastCreate.images ?? []).length } : null, { headers: CORS }),
   '/api/occurrences/*': (req) => {
     const uri = decodeURIComponent(new URL(req.url).pathname.slice('/api/occurrences/'.length));
@@ -215,7 +253,9 @@ const fixtures: Record<string, (req: Request & { params: Record<string, string> 
     if (deleted.has(uri)) return Response.json({ error: 'Occurrence not found' }, { status: 404, headers: CORS });
     const key = fixtureKey(new URL(req.url));
     if (!(key in RECORDED)) return Response.json({ error: `No fixture for ${key}` }, { status: 404, headers: CORS });
-    return Response.json(overlay(RECORDED[key] as Detail, signedIn(req)), { headers: CORS });
+    const edit = edits.get(uri);
+    const d = edit ? edited(RECORDED[key] as Detail, edit) : RECORDED[key] as Detail;
+    return Response.json(overlay(d, signedIn(req)), { headers: CORS });
   },
   '/api/notifications': (req) => signedIn(req)
     ? Response.json({ notifications: NOTIFICATIONS.map((n) => ({ ...n, read: read.has(n.id) })) }, { headers: CORS })
@@ -232,11 +272,21 @@ const fixtures: Record<string, (req: Request & { params: Record<string, string> 
   '/api/user/upload-limit': (req) => signedIn(req)
     ? Response.json({ maxImageBytes: 1_000_000, limitedByPds: false }, { headers: CORS })
     : unauthorized(),
-  // The model's answer, the same for any photo.
+  // The model's answer: a confident newt for any landscape photo; for a
+  // portrait one (fixtures/oak-portrait.jpg), no confident species but the
+  // genus Quercus, as the appview sends when the model can't tell oaks apart.
   '/api/species-id': async (req) => {
     if (!signedIn(req)) return unauthorized();
     const { image } = (await req.json()) as { image?: string };
     if (!image || !isJpeg(image)) return Response.json({ error: 'image must be a base64 JPEG' }, { status: 400, headers: CORS });
+    if (isPortrait(image)) return Response.json({ modelVersion: 'fixture', inferenceTimeMs: 1, suggestions: [
+      { scientificName: 'Quercus agrifolia', commonName: 'Coast Live Oak', confidence: 0.31, kingdom: 'Plantae', inRange: true },
+      { scientificName: 'Quercus lobata', commonName: 'Valley Oak', confidence: 0.28, kingdom: 'Plantae', inRange: true },
+    ], fallback: {
+      rank: 'genus', scientificName: 'Quercus', confidence: 0.72, commonName: 'Oaks',
+      kingdom: 'Plantae', phylum: 'Tracheophyta', class: 'Magnoliopsida', order: 'Fagales', family: 'Fagaceae',
+      taxonMatch: { id: 'Plantae/Quercus', scientificName: 'Quercus', commonName: 'Oaks', rank: 'genus', kingdom: 'Plantae', source: 'gbif' },
+    } }, { headers: CORS });
     return Response.json({ modelVersion: 'fixture', inferenceTimeMs: 1, suggestions: [
       { scientificName: 'Notophthalmus viridescens', commonName: 'Eastern Newt', confidence: 0.91, kingdom: 'Animalia', inRange: false,
         taxonMatch: { id: 'Animalia/Notophthalmus viridescens', scientificName: 'Notophthalmus viridescens', commonName: 'Eastern Newt',
@@ -301,10 +351,14 @@ const fixtures: Record<string, (req: Request & { params: Record<string, string> 
     if (c?.status === 'pending') crossposts.set(uri, { status: 'synced', inatUrl: 'https://www.inaturalist.org/observations/1' });
     return Response.json({ status: c?.status ?? null, lastError: null, inatUrl: c?.inatUrl ?? null }, { headers: CORS });
   },
-  // The home feed needs a session; its rows stand in from Explore's first recorded page.
-  '/api/feeds/home': (req) => signedIn(req)
-    ? Response.json(RECORDED['/api/feeds/explore?limit=20'], { headers: CORS })
-    : Response.json({ error: 'Not signed in' }, { status: 401, headers: CORS }),
+  // The home feed needs a session; its rows stand in from Explore's first recorded
+  // page, after what this person made here, newest first, as the appview lists them.
+  '/api/feeds/home': (req) => {
+    if (!signedIn(req)) return Response.json({ error: 'Not signed in' }, { status: 401, headers: CORS });
+    const page = RECORDED['/api/feeds/explore?limit=20'] as { occurrences: unknown[] };
+    const made = [...createdOnes].reverse().map(([uri, r]) => createdDetail(uri, r).occurrence);
+    return Response.json({ ...page, occurrences: [...made, ...page.occurrences] }, { headers: CORS });
+  },
   '/api/*': (req) => {
     const key = fixtureKey(new URL(req.url));
     if (!(key in RECORDED)) {
