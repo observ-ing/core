@@ -18,6 +18,10 @@ against the same appview.
   observations, pictures, GBIF and Wikidata; observ.ing's `/taxon/:id` links
   (a GBIF id or a name) open it too.
 - **Search**: taxa by name, saying which synonym a result matched.
+- **Docs** (Account): observ.ing's reference pages at its own paths: the
+  lexicons (`/lexicons`), the monthly hosting costs (`/transparency`), which
+  services are awake (`/status`, from the appview's `/api/status`), and links
+  to the API reference, Storybook and the source.
 - **Signed in**: like and unlike, comment, suggest an identification from a
   taxon search or agree with the one shown (and withdraw your own), delete
   your own observation after a confirmation, a Notifications tab (unread
@@ -54,16 +58,17 @@ against the same appview.
   cross-post preferences; "Also post to iNaturalist" on New Observation and
   Batch Upload (your preference until changed); on your own observations, its
   cross-post status, View on iNaturalist, and Post (or Try Again).
-- **Polish**: observ.ing's green as the accent (`app.forma`); a welcome card
-  at the top of Explore on a signed-out first visit (Sign In or Just Browse,
-  remembered); an offline banner with Try Again; a profile's Identifications
-  beside its Observations; a not-found screen for an observation, profile or
-  taxon the appview doesn't have; a moment's message when a write succeeds
-  (a comment, an identification, a deletion, an edit). Its routes are observ.ing's own
-  (`/observation/:did/:rkey`, `/profile/:did`, `/taxon/:kingdom/:name`), so
-  observ.ing links open the same screens; on iOS, `applinks:observ.ing` is
-  declared, which needs observ.ing to serve an apple-app-site-association
-  naming the app.
+- **Polish**: observ.ing's green as the accent (`app.forma`, and the root's
+  `accent-color`, since Android otherwise paints in the device's Material You
+  colour); a welcome card at the top of Explore on a signed-out first visit
+  (Sign In or Just Browse, remembered); an offline banner with Try Again; a
+  profile's Identifications beside its Observations; a not-found screen for an
+  observation, profile or taxon the appview doesn't have; a moment's message
+  when a write succeeds (a comment, an identification, a deletion, an edit).
+  Its routes are observ.ing's own (`/observation/:did/:rkey`, `/profile/:did`,
+  `/taxon/:kingdom/:name`), so observ.ing links open the same screens; on iOS,
+  `applinks:observ.ing` is declared, which needs observ.ing to serve an
+  apple-app-site-association naming the app.
 - **Sign in** (Account tab) with an atproto handle, and the signed-in **Home**
   feed. The system browser runs the appview's OAuth flow (`GET
   /oauth/app/login`), which redirects back to the app with a one-time code;
@@ -83,9 +88,13 @@ Files:
   placeholder PNG in `assets/photos` (Exact's Linux host has no JPEG decoder).
 - `fixtures/api.json`: real appview responses, recorded verbatim by `bun
   record.ts [origin]` (default https://observ.ing) and filed by `fixture-key.ts`.
-- `bindings/`: the appview's ts-rs types, copied from `frontend/src/bindings` by
-  `bun sync-bindings.ts` (`--check` fails when stale): an Exact build reads only
-  files inside this directory.
+- `bindings/` and `data/`: what the app shares with the rest of the repo, copied
+  in by `bun sync.ts` (an Exact build reads only files inside this directory):
+  the appview's ts-rs types from `frontend/src/bindings`, the lexicons from
+  `lexicons/` and the hosting costs from `frontend/src/data/transparency.json`.
+  `npm run bindings` at the repo root regenerates the bindings and runs it.
+  CI runs `bun sync.ts --check`, which fails when a copy is stale, in
+  `ts-bindings-check` (a required check) as well as `exact-test`.
 - `app.test.contract`: tests against the recorded fixtures.
 
 ## Running it
@@ -100,9 +109,15 @@ exact/deploy/setup-exact.sh            # from the repo root; moves the checkout 
 cd exact
 bun exact.mjs web                      # the web dev loop, at http://127.0.0.1:8765/
 APPVIEW=https://observ.ing bun server.ts  # live data, in another terminal (omit APPVIEW for fixtures)
-bun exact.mjs test                     # stop server.ts first: test starts its own on fixtures/
+TZ=UTC bun exact.mjs test              # stop server.ts first: test starts its own on fixtures/
                                        # (CHROME=<path to Chrome> if Playwright's Chromium isn't installed)
 ```
+
+Run the tests with `TZ=UTC`, as CI does. A test's `time-zone` line sets the
+zone the view sees (`time.utcOffset`), but `app.ts` formats some dates with
+JavaScript's local-time `Date`, which follows the machine's zone. Elsewhere,
+"a new observation takes a typed name…" and "your own observation can be
+edited" fail by the zone's offset.
 
 To move to a newer Exact, change `EXACT_REV`, drop any patch that has landed,
 run `setup-exact.sh`, then `bun exact.mjs verify`.
