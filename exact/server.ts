@@ -351,10 +351,14 @@ const fixtures: Record<string, (req: Request & { params: Record<string, string> 
     if (c?.status === 'pending') crossposts.set(uri, { status: 'synced', inatUrl: 'https://www.inaturalist.org/observations/1' });
     return Response.json({ status: c?.status ?? null, lastError: null, inatUrl: c?.inatUrl ?? null }, { headers: CORS });
   },
-  // The home feed needs a session; its rows stand in from Explore's first recorded page.
-  '/api/feeds/home': (req) => signedIn(req)
-    ? Response.json(RECORDED['/api/feeds/explore?limit=20'], { headers: CORS })
-    : Response.json({ error: 'Not signed in' }, { status: 401, headers: CORS }),
+  // The home feed needs a session; its rows stand in from Explore's first recorded
+  // page, after what this person made here, newest first, as the appview lists them.
+  '/api/feeds/home': (req) => {
+    if (!signedIn(req)) return Response.json({ error: 'Not signed in' }, { status: 401, headers: CORS });
+    const page = RECORDED['/api/feeds/explore?limit=20'] as { occurrences: unknown[] };
+    const made = [...createdOnes].reverse().map(([uri, r]) => createdDetail(uri, r).occurrence);
+    return Response.json({ ...page, occurrences: [...made, ...page.occurrences] }, { headers: CORS });
+  },
   '/api/*': (req) => {
     const key = fixtureKey(new URL(req.url));
     if (!(key in RECORDED)) {
