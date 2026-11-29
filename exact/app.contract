@@ -1199,7 +1199,7 @@ component App
                     column gap=16 padding=16 width="100%" max-width="75rem" margin="0 auto" box-sizing="border-box"
                       if not welcomed and not account.signedIn and not pending(account)
                         column class=Card gap=8 testId="welcome"
-                          text "Welcome to observ.ing" role="heading" aria-level=2 font="-exact-title2"
+                          text "Welcome to observ.ing" role="heading" aria-level=2
                           text "Share what you see in nature. Your observations live in your own atproto account, so they go with you to any app." color="-exact-secondary-label"
                           text "Open source, Darwin Core records for science, and yours to export." font="-exact-footnote" color="-exact-secondary-label"
                           row gap=8 flex-wrap="wrap" padding-top=4
@@ -1212,7 +1212,7 @@ component App
                                 text "Get the App"
                       if showFilters
                         column class=Card gap=12 testId="filters"
-                          text "Filters" role="heading" aria-level=2 font="-exact-headline"
+                          text "Filters" role="heading" aria-level=2
                           if taxon != ""
                             row align-items="center" gap=8 flex-wrap="wrap"
                               text "Taxon" flex="1 1 8rem"
@@ -1391,7 +1391,7 @@ component App
                     column gap=16 padding=16 width="100%" max-width="75rem" margin="0 auto" box-sizing="border-box"
                       if queue.length > 0
                         column class=Card gap=12 testId="pending"
-                          text "Waiting to Upload" role="heading" aria-level=2 font="-exact-headline"
+                          text "Waiting to Upload" role="heading" aria-level=2
                           for q, n in queue key=q.id
                             row gap=12 align-items="center" flex-wrap="wrap"
                               if q.thumb != ""
@@ -1803,10 +1803,10 @@ component App
                           text "Lexicon"
                         button press=openExternal("https://dwc.tdwg.org")
                           text "Darwin Core"
-                      text "Project Lexicons" role="heading" aria-level=2 font="-exact-title3" font-weight=600
+                      text "Project Lexicons" role="heading" aria-level=2
                       for l in lexicons.filter(l => l.project) key=l.id
                         LexiconCard(l=l)
-                      text "External Lexicons" role="heading" aria-level=2 font="-exact-title3" font-weight=600
+                      text "External Lexicons" role="heading" aria-level=2
                       text "Third-party AT Protocol lexicons observ.ing uses." color="-exact-secondary-label"
                       for l in lexicons.filter(l => not l.project) key=l.id
                         LexiconCard(l=l)
@@ -1901,14 +1901,14 @@ component App
                           text "Downloads are on observ.ing’s website." testId="app-unavailable"
                       else
                         column class=Card gap=8 testId="app-android"
-                          text "Android" role="heading" aria-level=2 font="-exact-headline"
+                          text "Android" role="heading" aria-level=2
                           text "For Android phones. Open the download, and allow your browser to install apps if it asks."
                           text "Each build is signed separately, so uninstall the previous one before installing a new one. The map doesn’t show yet." font="-exact-footnote" color="-exact-secondary-label"
                           row padding-top=4
                             button press=openExternal(downloads.android) buttonStyle="filled" testId="download-android"
                               text "Download for Android"
                         column class=Card gap=8 testId="app-ios"
-                          text "iOS Simulator" role="heading" aria-level=2 font="-exact-headline"
+                          text "iOS Simulator" role="heading" aria-level=2
                           text "For developers with Xcode 27.1 or later. It runs only in Xcode’s Simulator: there’s no iPhone build yet."
                           text "Unzip the download, open a simulator, then run xcrun simctl install booted with the unzipped app." font="-exact-footnote" color="-exact-secondary-label"
                           row padding-top=4
@@ -2260,7 +2260,7 @@ component NotFound
     testPrefix: string
   view
     column id=id flex=1 justify-content="center" align-items="center" gap=12 padding=24
-      text title role="heading" aria-level=2 font="-exact-headline" text-align="center" testId=`${testPrefix}-not-found`
+      text title role="heading" aria-level=2 text-align="center" testId=`${testPrefix}-not-found`
       text message color="-exact-secondary-label" text-align="center" max-width="24rem" overflow-wrap="break-word"
       button press=retry testId=`${testPrefix}-retry`
         text "Try Again"
@@ -2401,7 +2401,7 @@ component ObservationDetail
         row gap=16 flex-wrap="wrap" align-items="flex-start"
           column flex="3 1 26rem" min-width=0 gap=16
             column class=Card padding="12px 16px" gap=4 testId="identifications"
-              text countOf(d.identifications.length, "Identification", "Identifications") role="heading" aria-level=2 font="-exact-headline" hyphens="auto" overflow-wrap="break-word"
+              text countOf(d.identifications.length, "Identification", "Identifications") role="heading" aria-level=2 hyphens="auto" overflow-wrap="break-word"
               for i, n in d.identifications key=i.uri
                 if i.kingdom != ""
                   CardLink(href=path("taxon", i.kingdom, i.scientificName), testId=`ident-${n}`)
@@ -2425,7 +2425,7 @@ component ObservationDetail
               if withdrawError != ""
                 text withdrawError color="-exact-system-red" testId="withdraw-error" overflow-wrap="break-word"
             column class=Card gap=12 testId="comments"
-              text countOf(d.comments.length, "Comment", "Comments") role="heading" aria-level=2 font="-exact-headline" hyphens="auto" overflow-wrap="break-word"
+              text countOf(d.comments.length, "Comment", "Comments") role="heading" aria-level=2 hyphens="auto" overflow-wrap="break-word"
               for c, n in d.comments key=c.uri
                 column gap=4
                   text `${c.who} · ${formatDay(c.at, now, offset, "day")}` font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="break-word"
@@ -2441,7 +2441,7 @@ component ObservationDetail
                   text commentError color="-exact-system-red" testId="comment-error" overflow-wrap="break-word"
             if d.obs.remarks != "" or d.eventRemarks != ""
               column class=Card gap=8
-                text "Remarks" role="heading" aria-level=2 font="-exact-headline" hyphens="auto" overflow-wrap="break-word"
+                text "Remarks" role="heading" aria-level=2 hyphens="auto" overflow-wrap="break-word"
                 if d.obs.remarks != ""
                   text d.obs.remarks testId="detail-remarks" overflow-wrap="break-word"
                 if d.eventRemarks != ""
@@ -2453,18 +2453,18 @@ component ObservationDetail
                 height=240 width="100%" border-radius=12 testId="detail-map" aria-label=`Map: observed at ${d.obs.place}`
             if d.issues.length > 0
               column class=Card gap=8 testId="data-quality"
-                text "Data Quality" role="heading" aria-level=2 font="-exact-headline" hyphens="auto" overflow-wrap="break-word"
+                text "Data Quality" role="heading" aria-level=2 hyphens="auto" overflow-wrap="break-word"
                 for i in d.issues key=i
                   row gap=8 align-items="center"
                     image "symbol:alert" color="-exact-system-orange"
                     text i flex=1 min-width=0 overflow-wrap="break-word"
             if d.obs.lineage != ""
               column class=Card gap=8
-                text "Taxonomy" role="heading" aria-level=2 font="-exact-headline" hyphens="auto" overflow-wrap="break-word"
+                text "Taxonomy" role="heading" aria-level=2 hyphens="auto" overflow-wrap="break-word"
                 text d.obs.lineage testId="detail-lineage" overflow-wrap="break-word"
             if d.mine and inatLinked
               column class=Card gap=8 testId="crosspost"
-                text "iNaturalist" role="heading" aria-level=2 font="-exact-headline" hyphens="auto" overflow-wrap="break-word"
+                text "iNaturalist" role="heading" aria-level=2 hyphens="auto" overflow-wrap="break-word"
                 text (crosspost.status == "synced" ? "Posted to iNaturalist." : (crosspost.status == "pending" ? "Posting to iNaturalist…" : (crosspost.status == "failed" ? `Couldn’t post: ${crosspost.error}` : "Not on iNaturalist yet."))) overflow-wrap="break-word"
                   color=(crosspost.status == "failed" ? "-exact-system-red" : "-exact-label") testId="crosspost-status"
                 row gap=8 flex-wrap="wrap"
@@ -2567,7 +2567,7 @@ component TaxonDetail
                   text "View on Wikidata"
         if t.descriptions.length > 0
           column class=Card gap=12
-            text "About" role="heading" aria-level=2 font="-exact-headline"
+            text "About" role="heading" aria-level=2
             for d, n in t.descriptions key=n
               column gap=4
                 text d.text testId=`taxon-description-${n}`
@@ -2578,7 +2578,7 @@ component TaxonDetail
           row gap=16 flex-wrap="wrap" align-items="flex-start"
             if t.ancestors.length > 0
               column class=Card padding="12px 16px 4px" flex="1 1 18rem" min-width=0 testId="taxon-ancestors"
-                text "Classification" role="heading" aria-level=2 font="-exact-headline"
+                text "Classification" role="heading" aria-level=2
                 for a in t.ancestors key=`${a.kingdom}/${a.name}`
                   CardLink(href=path("taxon", a.kingdom, a.name), testId=`ancestor-${a.name}`)
                     row flex=1 min-width=0 gap="0 12px" flex-wrap="wrap"
@@ -2586,7 +2586,7 @@ component TaxonDetail
                       text a.scientificName flex="1 1 8rem" min-width=0
             if t.children.length > 0
               column class=Card padding="12px 16px 4px" flex="1 1 18rem" min-width=0 testId="taxon-children"
-                text (t.descendants > 0 ? `Includes · ${formatNumber(t.descendants, "compact")} taxa` : "Includes") role="heading" aria-level=2 font="-exact-headline"
+                text (t.descendants > 0 ? `Includes · ${formatNumber(t.descendants, "compact")} taxa` : "Includes") role="heading" aria-level=2
                 for r, n in tree key=r.key
                   row gap=4 align-items="center" padding-left=`${r.depth * 20}px`
                     if r.leaf
@@ -2596,7 +2596,7 @@ component TaxonDetail
                         aria-label=(r.open ? `Hide what ${r.t.scientificName} includes` : `Show what ${r.t.scientificName} includes`)
                         image "symbol:forward-chevron" rotate=(r.open ? "90deg" : "0deg")
                     TaxonCardLink(t=r.t, testId=`child-${n}`)
-        text countOf(t.observationCount, "Observation", "Observations") role="heading" aria-level=2 font="-exact-title3" font-weight=600 testId="taxon-count"
+        text countOf(t.observationCount, "Observation", "Observations") role="heading" aria-level=2 testId="taxon-count"
         if t.items.length > 0
           ObservationGrid(items=t.items, now=now, prefix="tobs", showObserver=true)
         else
@@ -2607,7 +2607,7 @@ component TaxonDetail
               text (busy ? "Loading…" : "Show More")
         if t.found
           column class=Card gap=8 testId="taxon-pictures"
-            text "Pictures" role="heading" aria-level=2 font="-exact-headline"
+            text "Pictures" role="heading" aria-level=2
             if t.media.length > 0
               row gap=8 flex-wrap="wrap"
                 for m in t.media key=m.index
@@ -2636,7 +2636,7 @@ component TaxonDetail
                 text "No pictures here yet." color="-exact-secondary-label"
         if t.references.length > 0
           column class=Card padding="12px 16px" gap=8 testId="taxon-references"
-            text (t.referenceCount > t.references.length ? `References · ${t.references.length} of ${t.referenceCount}` : "References") role="heading" aria-level=2 font="-exact-headline"
+            text (t.referenceCount > t.references.length ? `References · ${t.references.length} of ${t.referenceCount}` : "References") role="heading" aria-level=2
             for r in t.references key=r.index
               if r.url != ""
                 button press=openExternal(r.url) appearance="none" text-align="start" testId=`reference-${r.index}`
