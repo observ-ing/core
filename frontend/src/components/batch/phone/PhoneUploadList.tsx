@@ -21,8 +21,9 @@ import {
   touchTargetLarge,
   panelRadius,
   pageTitleSx,
+  phoneHeaderSx,
 } from "../../common/layoutSx";
-import { shouldItalicizeTaxonName } from "../../common/TaxonLink";
+import { taxonNameFontStyle } from "../../common/TaxonLink";
 import { isReading, missingFields, type BatchObservation } from "../../../lib/batchUpload";
 import { plural } from "../../../lib/utils";
 import { formatBatchDate } from "../BatchCard";
@@ -59,10 +60,7 @@ function Name({ observation }: { observation: BatchObservation }) {
       noWrap
       sx={{
         fontWeight: 600,
-        fontStyle:
-          name && shouldItalicizeTaxonName(name, match?.rank ?? (rank || undefined))
-            ? "italic"
-            : "normal",
+        fontStyle: taxonNameFontStyle(name, match?.rank ?? (rank || undefined)),
       }}
     >
       {name || "Unidentified"}
@@ -88,7 +86,7 @@ export function PhoneUploadList({
   if (uploading) {
     return (
       <>
-        <Box sx={{ flexShrink: 0, px: 2, pt: 2, pb: 1.5 }}>
+        <Box sx={phoneHeaderSx}>
           <Box sx={{ display: "flex", alignItems: "baseline", gap: 1.5, mb: 1 }}>
             <Typography variant="h5" component="h1" sx={{ flex: 1, ...pageTitleSx }}>
               Uploading
@@ -176,7 +174,7 @@ export function PhoneUploadList({
 
   return (
     <>
-      <Box sx={{ flexShrink: 0, px: 2, pt: 2, pb: 1.5 }}>
+      <Box sx={phoneHeaderSx}>
         <Typography variant="h5" component="h1" sx={{ ...pageTitleSx, mb: 0.5 }}>
           {plural(observations.length, "observation")} did not upload
         </Typography>

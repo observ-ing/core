@@ -33,6 +33,7 @@ import {
   overlayBadgeSx,
   pageTitleSx,
   phoneBarTitleSx,
+  phoneHeaderSx,
   touchTarget,
   tallRowMinHeight,
   touchTargetLarge,
@@ -48,6 +49,8 @@ import {
 import { plural } from "../../../lib/utils";
 import { SelectionBox, formatBatchDate } from "../BatchCard";
 import { BottomBar, StackedAction } from "./PhoneStep";
+import { ConvertingStatus } from "../ConvertingStatus";
+import { StatusLine } from "../StatusLine";
 
 /** Touch-sized pill for the All / Incomplete filter chips. */
 const filterChipSx = { height: 40, borderRadius: 5, px: 0.5, fontWeight: 600 };
@@ -189,34 +192,22 @@ function PhoneCard({
                 </Typography>
               )}
               {missing.length > 0 && (
-                <Typography
+                <StatusLine
                   variant="caption"
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 0.5,
-                    fontWeight: 600,
-                    color: "warning.main",
-                  }}
+                  icon={<WarningAmberIcon sx={miniIconSx} />}
+                  color="warning.main"
                 >
-                  <WarningAmberIcon sx={miniIconSx} />
                   {describeMissing(missing)}
-                </Typography>
+                </StatusLine>
               )}
               {failed && (
-                <Typography
+                <StatusLine
                   variant="caption"
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 0.5,
-                    fontWeight: 600,
-                    color: "error.main",
-                  }}
+                  icon={<ErrorIcon sx={miniIconSx} />}
+                  color="error.main"
                 >
-                  <ErrorIcon sx={miniIconSx} />
                   Upload failed
-                </Typography>
+                </StatusLine>
               )}
             </>
           )}
@@ -294,7 +285,7 @@ export function PhoneGrid({
         </AppBar>
       )}
 
-      <Box sx={{ flexShrink: 0, px: 2, pt: 2, pb: 1.5 }}>
+      <Box sx={phoneHeaderSx}>
         {selecting ? (
           <Typography variant="body2" sx={{ color: "text.secondary" }}>
             Check more to add them. {plural(pickedPhotos, "photo")} in the selection.
@@ -330,16 +321,7 @@ export function PhoneGrid({
                   sx={filterChipSx}
                 />
               )}
-              {converting > 0 && (
-                <Typography
-                  role="status"
-                  variant="body2"
-                  sx={{ display: "flex", alignItems: "center", gap: 0.75, color: "text.secondary" }}
-                >
-                  <CircularProgress size={14} color="inherit" />
-                  Converting {plural(converting, "HEIC photo")}…
-                </Typography>
-              )}
+              <ConvertingStatus count={converting} variant="body2" />
             </Box>
           </>
         )}

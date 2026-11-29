@@ -14,8 +14,11 @@ routes nav
     observation "/observation/:did/:rkey"
       photo "/observation/:did/:rkey/photo/:index"
       identify "/observation/:did/:rkey/identify"
+      edit "/observation/:did/:rkey/edit"
     profile "/profile/:did"
     taxon "/taxon/:kingdom/:name"
+    // observ.ing's link to a taxon it has no kingdom for: a GBIF id or a scientific name.
+    taxonRef "/taxon/:id"
     search "/search"
     new "/new"
     batch "/batch"
@@ -24,6 +27,11 @@ routes nav
   tab notifications "/notifications"
   tab account "/account"
     app "/app"
+    // observ.ing's reference pages, at the original's paths.
+    docs "/docs"
+    lexicons "/lexicons"
+    transparency "/transparency"
+    serviceStatus "/status"
 
 shape Observation
   did: string
@@ -45,6 +53,19 @@ shape Observation
   likes: number
   remarks: string
   needsId: bool
+  // Explore's table: the rest of the taxonomy, and each value as the table shows it ("—" for none).
+  phylum: string
+  taxonClass: string
+  order: string
+  family: string
+  genus: string
+  eventDay: string
+  postedDay: string
+  latText: string
+  lngText: string
+  uncertaintyText: string
+  quantity: string
+  issues: string
 
 shape Feed
   items: Observation[]
@@ -65,6 +86,10 @@ shape IdRow
   kingdom: string
   at: number
   mine: bool
+  // The observer's first identification.
+  observer: bool
+  // Its author has a newer one.
+  superseded: bool
 
 shape CommentRow
   uri: string
@@ -91,6 +116,19 @@ shape Detail
   longitude: number
   hasLocation: bool
   uncertainty: string
+  uncertaintyMeters: number
+  // The event date as the edit form starts from it, in this device's zone.
+  day: string
+  time: string
+  // An observation over several days: its last day ("" for one day), and both days
+  // as instants at UTC midnight, to name at offset 0 (0 for one day).
+  endDay: string
+  observedFrom: number
+  observedUntil: number
+  quantity: string
+  quantityType: string
+  // The quantity as the page shows it: "3 (individuals)".
+  quantityLabel: string
   eventRemarks: string
   taxonKingdom: string
   taxonName: string
@@ -98,10 +136,13 @@ shape Detail
   identifications: IdRow[]
   comments: CommentRow[]
   links: LinkRow[]
+  // The appview has no such observation.
+  missing: bool
 
 shape ProfilePage
   did: string
   found: bool
+  missing: bool
   name: string
   handle: string
   avatar: string
@@ -118,6 +159,17 @@ shape TaxonRow
   commonName: string
   rank: string
   photo: string
+  // The synonym a search matched, which says why this taxon is listed ("" for its own names).
+  synonym: string
+
+// A row of a taxon's tree: a taxon it includes, how deep, and whether it's open.
+shape TreeRow
+  key: string
+  t: TaxonRow
+  depth: number
+  open: bool
+  // Known to include nothing.
+  leaf: bool
 
 shape Crumb
   kingdom: string
@@ -130,18 +182,37 @@ shape Media
   url: string
   credit: string
 
+shape Description
+  text: string
+  source: string
+
+shape Reference
+  index: number
+  citation: string
+  url: string
+
+shape CommonsPicture
+  index: number
+  url: string
+  page: string
+  credit: string
+
 shape TaxonPage
   kingdom: string
   name: string
+  // The id or name a /taxon/:id link asked for ("" for /taxon/:kingdom/:name).
+  ref: string
   found: bool
+  missing: bool
   scientificName: string
   commonName: string
   rank: string
   photo: string
   status: string
   extinct: bool
-  description: string
-  descriptionSource: string
+  descriptions: Description[]
+  references: Reference[]
+  referenceCount: number
   observationCount: number
   descendants: number
   ancestors: Crumb[]
@@ -156,6 +227,7 @@ shape PhotoFact
   path: string
   thumb: string
   takenAt: string
+  offset: string
   hasPlace: bool
   latitude: number
   longitude: number
@@ -168,6 +240,10 @@ shape Suggestion
   kingdom: string
   confidence: number
   inRange: bool
+  // A broader rank offered when no species is confident; confidence is then a probability.
+  fallback: bool
+  // A line to show above this row: under a fallback, the species' own heading.
+  above: string
 
 shape Created
   ok: bool
@@ -222,6 +298,7 @@ shape BatchGuess
   kingdom: string
   label: string
   confidence: number
+  fallback: bool
 
 shape Enqueued
   ok: bool
@@ -263,6 +340,68 @@ shape Downloads
   android: string
   ios: string
 
+shape About
+  apiDocs: string
+
+// A lexicon (an AT Protocol record schema), its definitions and their properties, flattened for reading.
+shape LexProp
+  name: string
+  // "string (datetime)", "ref → strongRef", "array<string>".
+  type: string
+  required: bool
+  deprecated: bool
+  description: string
+  // Its enum or known values.
+  values: string[]
+  // "max length: 64 · default: false".
+  notes: string
+
+shape LexDef
+  name: string
+  type: string
+  key: string
+  description: string
+  props: LexProp[]
+
+shape Lexicon
+  id: string
+  description: string
+  // observ.ing's own (ing.observ.*, bio.lexicons.*), not a third party's.
+  project: bool
+  defs: LexDef[]
+
+// The monthly hosting costs, formatted: a row a month, newest first, a column a category.
+shape CostRow
+  month: string
+  cells: string[]
+  total: string
+
+shape CostCategory
+  name: string
+  description: string
+
+shape Costs
+  notes: string
+  columns: string[]
+  rows: CostRow[]
+  totals: string[]
+  total: string
+  categories: CostCategory[]
+
+shape ServiceRow
+  id: string
+  name: string
+  description: string
+  // awake, asleep, up or down.
+  state: string
+  label: string
+  // "1 instance, 1 busy".
+  summary: string
+
+shape Services
+  services: ServiceRow[]
+  checkedAt: number
+
 shape Reply
   ok: bool
   error: string
@@ -275,6 +414,9 @@ shape Time
   epochAtZero: number
   utcOffset: number
 
+// Whether the taxon page loaded is the one a route asks for: by id, or by kingdom and name.
+fn taxonShows(t: TaxonPage, kingdom: string, name: string, id: string): bool = id != "" ? t.ref == id : (t.ref == "" and t.kingdom == kingdom and t.name == name)
+
 // A species reads by its common name, else its scientific name; neither is "Unidentified".
 fn titleOf(o: Observation): string = o.commonName != "" ? o.commonName : (o.scientificName != "" ? o.scientificName : "Unidentified")
 fn taxonTitle(common: string, scientific: string): string = common != "" ? common : scientific
@@ -284,7 +426,8 @@ fn capitalized(s: string): string = s == "" ? "" : `${s.slice(0, 1).toUpperCase(
 fn chosenLabel(taxa: string[], path: string): string = match first(taxa.filter(t => t.startsWith(`${path}|`))) { case some(t) => (match t.split("|").at(4) { case some(l) => l, case none => "" }), case none => "" }
 fn problem(code: string, what: string): string = code == "offline" ? "Can’t reach observ.ing. Check your connection and try again." : `Couldn’t load ${what}. Try again.`
 
-// A panel on a content screen (the welcome, the filters).
+// A panel on a content screen. Exact has no card of its own; its guide makes one of
+// the secondary background, as this does.
 style Card
   padding=16 border-radius=12
   background-color="-exact-secondary-background"
@@ -297,14 +440,22 @@ component App
   state startDate = ""
   state endDate = ""
   state showFilters = false
+  // Explore as photos ("grid") or as a table of records; kept across launches.
+  state exploreView = "grid" persist
   state feedPages = 1
   state profilePages = 1
   state taxonPages = 1
+  // The taxa opened in the taxon page's tree, by "kingdom/name".
+  state treeOpen: string[] = []
+  // A write's success, said for a moment over the page.
+  state toast = ""
   state query = ""
   state handleDraft = ""
   state homePages = 1
   state commentDraft = ""
   state idQuery = ""
+  // The photo Visual ID looks at on the Identify page: "" until it's asked for.
+  state idPhoto = ""
   state notePages = 1
   // The new observation being made: what the person set; the photo fills in the rest.
   state newPhotos = []
@@ -321,6 +472,18 @@ component App
   state newTaxonLabel = ""
   state newNotes = ""
   state newLicense = ""
+  state newEndDate = ""
+  state newQuantity = ""
+  state newQuantityType = "individuals"
+  // A UTC offset ("-07:00") or "local" once the person picks one: until then, the photo's.
+  state newZone = ""
+  // A name typed in, not picked from the taxonomy: it takes its kingdom and rank from the form.
+  state newTaxonTyped = false
+  // Links to the same sighting on other sites.
+  state newLinks: string[] = []
+  state newLinkDraft = ""
+  // Editing your own observation reuses the new one's form; these are the photos it keeps, by index.
+  state editKept: number[] = []
   // Batch upload: the picked photos and each one's chosen species; a place for those without GPS.
   state batchPhotos: string[] = []
   state batchTaxa: string[] = []
@@ -332,6 +495,8 @@ component App
   state liveTrack = ""
   // The welcome card at the top of Explore, until it's dismissed or someone signs in.
   state welcomed = false persist
+  // The appearance the person picked; setScheme keeps it across launches, this shows it.
+  state theme = "system" persist
   state profileTab = "observations"
   state profileIdPages = 1
   // Whether this new observation (or batch) also goes to iNaturalist: your preference until you change it here.
@@ -340,18 +505,23 @@ component App
   state batchCrosspostTouched = false
   state batchCrosspostOn = false
   state livePath = ""
+  // The taxon whose Wikimedia Commons pictures were asked for.
+  state commonsFor = ""
 
   // Each kind of screen reads the topmost entry of its kind; a covered one reads again when it is back on top.
-  derive obsDid = match stack(nav).filter(x => x.name == "observation" or x.name == "photo" or x.name == "identify").at(-1) { case some(x) => x.params.did, case none => "" }
-  derive obsRkey = match stack(nav).filter(x => x.name == "observation" or x.name == "photo" or x.name == "identify").at(-1) { case some(x) => x.params.rkey, case none => "" }
+  derive obsDid = match stack(nav).filter(x => x.name == "observation" or x.name == "photo" or x.name == "identify" or x.name == "edit").at(-1) { case some(x) => x.params.did, case none => "" }
+  derive obsRkey = match stack(nav).filter(x => x.name == "observation" or x.name == "photo" or x.name == "identify" or x.name == "edit").at(-1) { case some(x) => x.params.rkey, case none => "" }
   derive profileDid = match stack(nav).filter(x => x.name == "profile").at(-1) { case some(x) => x.params.did, case none => "" }
-  derive taxonKingdom = match stack(nav).filter(x => x.name == "taxon").at(-1) { case some(x) => x.params.kingdom, case none => "" }
-  derive taxonName = match stack(nav).filter(x => x.name == "taxon").at(-1) { case some(x) => x.params.name, case none => "" }
+  derive taxonKingdom = match stack(nav).filter(x => x.name == "taxon" or x.name == "taxonRef").at(-1) { case some(x) => x.params.kingdom, case none => "" }
+  derive taxonName = match stack(nav).filter(x => x.name == "taxon" or x.name == "taxonRef").at(-1) { case some(x) => x.params.name, case none => "" }
+  derive taxonRefId = match stack(nav).filter(x => x.name == "taxon" or x.name == "taxonRef").at(-1) { case some(x) => x.params.id, case none => "" }
 
   resource feed = loadFeed(kingdom, taxon, quality, startDate, endDate, feedPages) as shape Feed else empty()
   resource detail = loadObservation(obsDid, obsRkey) as shape Detail else empty()
   resource person = loadProfile(profileDid, profilePages) as shape ProfilePage else empty()
-  resource taxonPage = loadTaxon(taxonKingdom, taxonName, taxonPages) as shape TaxonPage else empty()
+  resource taxonPage = loadTaxon(taxonKingdom, taxonName, taxonRefId, taxonPages) as shape TaxonPage else empty()
+  resource tree = taxonTree(taxonPage.kingdom, taxonPage.found ? taxonPage.name : "", treeOpen) as shape TreeRow[] else empty()
+  resource commons = commonsPictures(commonsFor) as shape CommonsPicture[] else empty()
   resource found = searchTaxa(query) as shape TaxonRow[] else empty()
   resource account = session() as shape Account else empty()
   resource home = loadHome(account.did, homePages) as shape Feed else empty()
@@ -362,10 +532,13 @@ component App
   resource unread = unreadCount(account.did) as shape Count else empty()
   resource prefs = loadPreferences(account.did) as shape Prefs else empty()
   resource idFound = searchTaxa(idQuery) as shape TaxonRow[] else empty()
+  resource idSuggestions = suggestForPhoto(idPhoto, detail.latitude, detail.longitude, detail.hasLocation) as shape Suggestion[] else empty()
+  derive detailPhoto = match detail.photos.at(0) { case some(p) => p.url, case none => "" }
   mutation liked as shape Reply refreshes detail
   mutation commented as shape Reply refreshes detail then afterComment
   mutation identified as shape Reply refreshes detail, feed, home then afterIdentify
-  mutation unidentified as shape Reply refreshes detail, feed, home
+  mutation unidentified as shape Reply refreshes detail, feed, home then afterWithdraw
+  mutation agreed as shape Reply refreshes detail, feed, home then afterAgree
   mutation removed as shape Reply refreshes feed, home, person, taxonPage then afterRemove
   mutation marked as shape Reply refreshes notes, unread
   mutation licensed as shape Reply refreshes prefs
@@ -374,8 +547,14 @@ component App
   resource newFound = searchTaxa(newTaxonQuery) as shape TaxonRow[] else empty()
   mutation located as shape GeolocationPosition then arrivedHere
   mutation created as shape Created refreshes feed, home then afterCreate
+  mutation updated as shape Reply refreshes detail, feed, home, person, taxonPage then afterUpdate
   resource inat = loadInat(account.did) as shape InatState else empty()
   resource downloads = loadDownloads() as shape Downloads else empty()
+  resource about = loadAbout() as shape About else empty()
+  resource lexicons = loadLexicons() as shape Lexicon[] else empty()
+  resource costs = loadTransparency() as shape Costs else empty()
+  // Asked each time the status page opens, and only then: asking wakes the appview.
+  resource services = loadStatus() when top(nav).name == "serviceStatus" as shape Services else empty()
   resource personIds = loadProfileIds(profileTab == "identifications" ? profileDid : "", profileIdPages) as shape ProfileIds else empty()
   resource crosspost = crosspostStatus(detail.mine ? detail.uri : "") as shape Crosspost else empty()
   mutation inatLinked as shape Reply refreshes inat
@@ -395,6 +574,8 @@ component App
   mutation cameraStopped as shape MediaStreamTrack
   mutation shot as shape CameraPhoto then shotTaken
   // Uploads go out on their own while there's something waiting; a live camera looks every few seconds.
+  task dismissToast when toast != "" key=toast
+    after(3000, hideToast)
   task flush mount
     every(20000, flushQueue)
   task liveLoop mount
@@ -418,10 +599,14 @@ component App
   derive identifyError = match identified { case some(r) => r.error, case none => "" }
   derive identifyOk = match identified { case some(r) => r.ok, case none => false }
   derive withdrawError = match unidentified { case some(r) => r.error, case none => "" }
+  derive agreeError = match agreed { case some(r) => r.error, case none => "" }
   derive removeError = match removed { case some(r) => r.error, case none => "" }
   derive removeOk = match removed { case some(r) => r.ok, case none => false }
   derive licenseError = match licensed { case some(r) => r.error, case none => "" }
   derive myIdentification = match detail.identifications.filter(i => i.mine).at(-1) { case some(i) => i.uri, case none => "" }
+  // Agree adds the shown name as your own identification: offered unless yours already is it.
+  derive canAgree = detail.obs.scientificName != "" and (match detail.identifications.filter(i => i.mine).at(-1) { case some(i) => i.scientificName != detail.obs.scientificName, case none => true })
+  derive servicesError = pending(services) ? "" : match failure(services) { case some(f) => problem(f.code, "the service status"), case none => "" }
   derive notesError = pending(notes) ? "" : match failure(notes) { case some(f) => problem(f.code, "your notifications"), case none => "" }
   derive licenses = [Choice(value="https://creativecommons.org/publicdomain/zero/1.0/", label="CC0 (Public Domain)"), Choice(value="https://creativecommons.org/licenses/by/4.0/", label="CC BY (Attribution)"), Choice(value="https://creativecommons.org/licenses/by-nc/4.0/", label="CC BY-NC (Attribution, Non-Commercial)"), Choice(value="https://creativecommons.org/licenses/by-sa/4.0/", label="CC BY-SA (Attribution, Share-Alike)"), Choice(value="https://creativecommons.org/licenses/by-nc-sa/4.0/", label="CC BY-NC-SA (Attribution, Non-Commercial, Share-Alike)")]
   derive firstPhoto = match first(newPhotos) { case some(p) => p, case none => "" }
@@ -439,7 +624,20 @@ component App
   derive newLicenseShown = newLicense != "" ? newLicense : prefs.license
   derive locateError = pending(located) ? "" : match failure(located) { case some(f) => "Your location isn’t available. Place the pin on a map instead.", case none => "" }
   derive createError = match created { case some(r) => r.error, case none => "" }
-  derive canSave = newHasPlace and not pending(created) and not pending(newFacts)
+  derive endBeforeStart = newEndDate != "" and newEndDate < newDayShown
+  derive photoOffset = match first(newFacts) { case some(f) => f.offset, case none => "" }
+  // The photo's offset goes with the photo's clock: a date set by hand is this device's.
+  derive newZoneShown = newZone != "" ? newZone : (newDate == "" and newTime == "" and photoOffset != "" ? photoOffset : "local")
+  derive newZoneSent = newZoneShown == "local" ? "" : newZoneShown
+  derive utcOffsets = ["-12:00", "-11:00", "-10:00", "-09:30", "-09:00", "-08:00", "-07:00", "-06:00", "-05:00", "-04:00", "-03:30", "-03:00", "-02:00", "-01:00", "+00:00", "+01:00", "+02:00", "+03:00", "+03:30", "+04:00", "+04:30", "+05:00", "+05:30", "+05:45", "+06:00", "+06:30", "+07:00", "+08:00", "+08:45", "+09:00", "+09:30", "+10:00", "+10:30", "+11:00", "+12:00", "+12:45", "+13:00", "+14:00"]
+  derive needsKingdom = newTaxonTyped and newTaxonKingdom == ""
+  derive linkDraft = newLinkDraft.trim()
+  derive linkProblem = linkDraft == "" ? "" : (not (linkDraft.toLowerCase().startsWith("https://") or linkDraft.toLowerCase().startsWith("http://") or linkDraft.toLowerCase().startsWith("at://")) ? "Links must start with https:// or at://." : (linkDraft.length > 512 ? "Links must be under 512 characters." : (newLinks.includes(linkDraft) ? "That link is already added." : "")))
+  derive canAddLink = linkDraft != "" and linkProblem == "" and newLinks.length < 10
+  derive canSave = newHasPlace and not endBeforeStart and not needsKingdom and not pending(created) and not pending(newFacts)
+  derive canUpdate = newHasPlace and not endBeforeStart and not needsKingdom and not pending(updated) and not pending(newFacts)
+  derive updateError = match updated { case some(r) => r.error, case none => "" }
+  derive keptPhotos = detail.photos.filter(p => editKept.includes(p.index))
   derive newCrosspost = inat.linked and (newCrosspostTouched ? newCrosspostOn : inat.crosspost)
   derive batchCrosspost = inat.linked and (batchCrosspostTouched ? batchCrosspostOn : inat.crosspost)
   derive inatError = pending(inatLinked) ? "" : match inatLinked { case some(r) => r.error, case none => "" }
@@ -456,6 +654,7 @@ component App
   derive cameraError = pending(cameraOpened) ? "" : match failure(cameraOpened) { case some(f) => (f.code == "NotAllowedError" ? "The camera is off for observ.ing. Turn it on in Settings." : "The camera couldn’t start."), case none => "" }
   derive qualityList = quality == "" ? [] : quality.split(",")
   derive filterCount = (kingdom != "" ? 1 : 0) + (taxon != "" ? 1 : 0) + (startDate != "" ? 1 : 0) + (endDate != "" ? 1 : 0) + qualityList.length
+  derive ranks = ["kingdom", "phylum", "class", "order", "family", "genus", "species", "subspecies", "variety", "form"]
   derive kingdoms = [Choice(value="Animalia", label="Animals"), Choice(value="Plantae", label="Plants"), Choice(value="Fungi", label="Fungi"), Choice(value="Bacteria", label="Bacteria"), Choice(value="Archaea", label="Archaea"), Choice(value="Protozoa", label="Protozoa"), Choice(value="Chromista", label="Chromista")]
   derive criteria = [Choice(value="HAS_DATE", label="Has date"), Choice(value="HAS_LOCATION", label="Has location"), Choice(value="PRECISE_LOCATION", label="Precise location"), Choice(value="HAS_MEDIA", label="Has photo or sound"), Choice(value="HAS_CONSENSUS_ID", label="Community ID")]
 
@@ -482,6 +681,8 @@ component App
     refresh feed
   action moreFeed
     feedPages = feedPages + 1
+  action toggleExploreView
+    exploreView = exploreView == "table" ? "grid" : "table"
   action toggleFilters
     showFilters = not showFilters
   action setKingdom(v: string)
@@ -516,14 +717,20 @@ component App
 
   action reloadDetail
     refresh detail
+  action reloadServices
+    refresh services
   action reloadPerson
     refresh person
   action morePerson
     profilePages = profilePages + 1
+  action toggleTree(key: string)
+    treeOpen = treeOpen.includes(key) ? treeOpen.filter(k => k != key) : treeOpen.concat([key])
   action reloadTaxon
     refresh taxonPage
   action moreTaxon
     taxonPages = taxonPages + 1
+  action showCommons(name: string)
+    commonsFor = name
   action search(v: string)
     query = v
 
@@ -560,31 +767,60 @@ component App
   action postComment
     if commentDraft.trim() != "" and not pending(commented)
       send commented = addComment(detail.uri, detail.cid, commentDraft)
+  action hideToast
+    toast = ""
   action afterComment
     if commentOk
       commentDraft = ""
+      toast = "Comment posted."
   action openIdentify
     if not account.signedIn
       nav = select(nav, "account")
     else
       idQuery = ""
+      idPhoto = ""
       nav = push(nav, path("identify", detail.did, detail.rkey))
   action searchId(v: string)
     idQuery = v
+  action visualId
+    idPhoto = detailPhoto
   action pickId(scientificName: string, rank: string, kingdom: string)
     if not pending(identified)
       send identified = addIdentification(detail.uri, detail.cid, scientificName, rank, kingdom)
   action afterIdentify
-    if identifyOk and top(nav).name == "identify"
-      nav = back(nav)
+    if identifyOk
+      toast = "Your identification is saved."
+      if top(nav).name == "identify"
+        nav = back(nav)
+  action afterAgree
+    match agreed
+      case some(r)
+        if r.ok
+          toast = "Your agreement is saved."
+      case none
+        toast = toast
+  action afterWithdraw
+    match unidentified
+      case some(r)
+        if r.ok
+          toast = "Your identification is withdrawn."
+      case none
+        toast = toast
+  action agree
+    if not account.signedIn
+      nav = select(nav, "account")
+    else if not pending(agreed)
+      send agreed = addIdentification(detail.uri, detail.cid, detail.obs.scientificName, detail.obs.rank, detail.obs.kingdom)
   action withdraw
     if myIdentification != ""
       send unidentified = removeIdentification(myIdentification)
   action deleteObservation
     send removed = removeObservation(detail.uri)
   action afterRemove
-    if removeOk and top(nav).name == "observation"
-      nav = back(nav)
+    if removeOk
+      toast = "Observation deleted."
+      if top(nav).name == "observation"
+        nav = back(nav)
   // A link's own press runs instead of following it: open the observation here.
   action readNote(id: number, read: bool, url: string)
     if not read
@@ -594,6 +830,9 @@ component App
     send marked = markRead(0)
   action moreNotes
     notePages = notePages + 1
+  action pickTheme(v: string)
+    theme = v
+    setScheme(v)
   action pickLicense(v: string)
     send licensed = setLicense(v)
 
@@ -730,6 +969,13 @@ component App
       newPlaced = false
       newNotes = ""
       newLicense = ""
+      newEndDate = ""
+      newQuantity = ""
+      newQuantityType = "individuals"
+      newZone = ""
+      newTaxonTyped = false
+      newLinks = []
+      newLinkDraft = ""
       newTaxonQuery = ""
       newTaxonName = scientificName
       newTaxonRank = rank
@@ -753,6 +999,13 @@ component App
       newTaxonLabel = ""
       newNotes = ""
       newLicense = ""
+      newEndDate = ""
+      newQuantity = ""
+      newQuantityType = "individuals"
+      newZone = ""
+      newTaxonTyped = false
+      newLinks = []
+      newLinkDraft = ""
       newCrosspostTouched = false
       nav = push(nav, "/new")
   action choosePhotos
@@ -765,6 +1018,22 @@ component App
     newDate = v
   action setNewTime(v: string)
     newTime = v
+  action setNewEndDate(v: string)
+    newEndDate = v
+  action editQuantity(v: string)
+    newQuantity = v
+  action pickQuantityType(v: string)
+    newQuantityType = v
+  action pickZone(v: string)
+    newZone = v
+  action editLinkDraft(v: string)
+    newLinkDraft = v
+  action addLink
+    if canAddLink
+      newLinks = newLinks.concat([linkDraft])
+      newLinkDraft = ""
+  action removeLink(uri: string)
+    newLinks = newLinks.filter(l => l != uri)
   action useMyLocation
     if not pending(located)
       send located = getCurrentPosition(enableHighAccuracy=true, timeout=15000)
@@ -791,12 +1060,25 @@ component App
   action searchNewTaxon(v: string)
     newTaxonQuery = v
   action pickTaxon(scientificName: string, rank: string, kingdom: string, label: string)
+    newTaxonTyped = false
     newTaxonName = scientificName
     newTaxonRank = rank
     newTaxonKingdom = kingdom
     newTaxonLabel = label
     newTaxonQuery = ""
+  action useTypedName
+    newTaxonTyped = true
+    newTaxonName = newTaxonQuery.trim()
+    newTaxonRank = ""
+    newTaxonKingdom = ""
+    newTaxonLabel = newTaxonQuery.trim()
+    newTaxonQuery = ""
+  action pickTypedKingdom(v: string)
+    newTaxonKingdom = v
+  action pickTypedRank(v: string)
+    newTaxonRank = v
   action clearNewTaxon
+    newTaxonTyped = false
     newTaxonName = ""
     newTaxonRank = ""
     newTaxonKingdom = ""
@@ -807,7 +1089,47 @@ component App
     newLicense = v
   action saveNew
     if canSave
-      send created = createObservation(newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newLatShown, newLngShown, newUncertaintyShown, newNotes, newLicenseShown, newCrosspost)
+      send created = createObservation(newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown, newCrosspost)
+  // Your own observation's form, filled in with what it says now.
+  action openEdit
+    newPhotos = []
+    newDate = detail.day
+    newTime = detail.time
+    newPlaced = detail.hasLocation
+    newLat = detail.latitude
+    newLng = detail.longitude
+    newUncertainty = detail.uncertaintyMeters
+    newTaxonQuery = ""
+    newTaxonName = detail.obs.scientificName
+    newTaxonRank = detail.obs.rank
+    newTaxonKingdom = detail.obs.kingdom
+    newTaxonLabel = detail.obs.commonName != "" ? `${detail.obs.commonName} · ${detail.obs.scientificName}` : detail.obs.scientificName
+    newNotes = detail.obs.remarks
+    newLicense = ""
+    newEndDate = detail.endDay
+    newQuantity = detail.quantity
+    newQuantityType = detail.quantityType != "" ? detail.quantityType : "individuals"
+    newZone = ""
+    newTaxonTyped = false
+    newLinks = detail.links.map(l => l.url)
+    newLinkDraft = ""
+    editKept = detail.photos.map(p => p.index)
+    nav = push(nav, path("edit", detail.did, detail.rkey))
+  action dropKept(index: number)
+    editKept = editKept.filter(i => i != index)
+  action saveEdit
+    if canUpdate
+      send updated = updateObservation(detail.uri, editKept, newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown)
+  action afterUpdate
+    match updated
+      case some(r)
+        if r.ok
+          toast = "Changes saved."
+          if top(nav).name == "edit"
+            nav = back(nav)
+            newPhotos = []
+      case none
+        newPhotos = newPhotos
   // Saved: close the sheet and open the new observation.
   action afterCreate
     match created
@@ -821,7 +1143,7 @@ component App
 
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app"
-      width="100%" height="100%" display="flex" flex-direction="column"
+      width="100%" height="100%" display="flex" flex-direction="column" accent-color="brand.accent"
       if offline
         row role="status" gap=8 align-items="center" flex-wrap="wrap" padding="8px 16px" background-color="-exact-secondary-background" testId="offline-banner"
           image "symbol:alert" color="-exact-system-orange"
@@ -840,6 +1162,8 @@ component App
                       image "symbol:add"
                     button press=openSearch aria-label="Search taxa" testId="open-search"
                       image "symbol:search"
+                    button press=toggleExploreView aria-label=(exploreView == "table" ? "Show as Grid" : "Show as Table") testId="toggle-view"
+                      image (exploreView == "table" ? "symbol:feeds" : "symbol:list")
                     button press=toggleFilters aria-label=(showFilters ? "Hide filters" : "Filters") aria-expanded=showFilters testId="toggle-filters"
                       image "symbol:filter"
                   // A content screen is a scroll of cards, not a grouped list (those are for
@@ -903,7 +1227,10 @@ component App
                             text feedError color="-exact-system-red" flex=1 min-width=0 testId="feed-error"
                             button press=reloadFeed testId="retry-feed"
                               text "Try Again"
-                        ObservationGrid(items=feed.items, now=now, prefix="obs", showObserver=true)
+                        if exploreView == "table"
+                          ObservationTable(items=feed.items)
+                        else
+                          ObservationGrid(items=feed.items, now=now, prefix="obs", showObserver=true)
                         if feed.more
                           row justify-content="center"
                             button press=moreFeed disabled=pending(feed) testId="more"
@@ -916,9 +1243,14 @@ component App
                       text titleOf(detail.obs) role="heading" aria-level=2 testId="detail-title"
                     ObservationDetail(d=detail, now=now, offset=offset, scrollId=`detail-${e.id}`, openExternal=openExternal,
                       signedIn=account.signedIn, toggleLike=toggleLike, likeBusy=pending(liked), likeError=likeError,
-                      openIdentify=openIdentify, withdrawError=withdrawError, removeError=removeError,
+                      openIdentify=openIdentify, canAgree=canAgree, agree=agree, agreeBusy=pending(agreed), agreeError=agreeError, withdrawError=withdrawError, removeError=removeError, edit=openEdit,
                       commentDraft=commentDraft, editComment=editComment, postComment=postComment, commentBusy=pending(commented), commentError=commentError,
                       inatLinked=inat.linked, crosspost=crosspostShown, postToInat=postToInat, crosspostBusy=pending(crossposted), crosspostError=crosspostError)
+                  else if detail.missing and not pending(detail) and detail.did == e.params.did and detail.rkey == e.params.rkey
+                    header display="flex" align-items="center" padding="8px 16px"
+                      text "Observation" role="heading" aria-level=2
+                    NotFound(id=`detail-${e.id}`, title="Observation not found", message="It may have been deleted, or the link you followed is wrong.",
+                      retry=reloadDetail, testPrefix="detail")
                   else
                     header display="flex" align-items="center" padding="8px 16px"
                       text "Observation" role="heading" aria-level=2
@@ -983,15 +1315,23 @@ component App
                             row justify-content="center"
                               button press=morePerson disabled=pending(person) testId="more-profile"
                                 text (pending(person) ? "Loading…" : "Show More")
+                  else if person.missing and not pending(person) and person.did == e.params.did
+                    NotFound(id=`profile-${e.id}`, title="Profile not found", message="The link you followed may be wrong.",
+                      retry=reloadPerson, testPrefix="profile")
                   else
                     Waiting(id=`profile-${e.id}`, busy=pending(person), error=personError, retry=reloadPerson, testPrefix="profile")
 
-              if e.name == "taxon"
+              if e.name == "taxon" or e.name == "taxonRef"
                 column navigationKey=`${e.id}` navigationScroll=`taxon-${e.id}` position="absolute" inset=0
                   header display="flex" align-items="center" padding="8px 16px"
-                    text (taxonPage.found and taxonPage.kingdom == e.params.kingdom and taxonPage.name == e.params.name ? taxonTitle(taxonPage.commonName, taxonPage.scientificName) : e.params.name) role="heading" aria-level=2 testId="taxon-title"
-                  if taxonPage.found and taxonPage.kingdom == e.params.kingdom and taxonPage.name == e.params.name
-                    TaxonDetail(t=taxonPage, now=now, offset=offset, scrollId=`taxon-${e.id}`, busy=pending(taxonPage), more=moreTaxon, openExternal=openExternal, explore=exploreTaxon)
+                    text (taxonPage.found and taxonShows(taxonPage, e.params.kingdom, e.params.name, e.params.id) ? taxonTitle(taxonPage.commonName, taxonPage.scientificName) : (e.params.id != "" ? e.params.id : e.params.name)) role="heading" aria-level=2 testId="taxon-title"
+                  if taxonPage.found and taxonShows(taxonPage, e.params.kingdom, e.params.name, e.params.id)
+                    TaxonDetail(t=taxonPage, tree=tree, toggleTree=toggleTree, now=now, offset=offset, scrollId=`taxon-${e.id}`, busy=pending(taxonPage), more=moreTaxon, openExternal=openExternal, explore=exploreTaxon,
+                      commons=(commonsFor == taxonPage.scientificName ? commons : []), commonsAsked=(commonsFor != "" and commonsFor == taxonPage.scientificName),
+                      commonsBusy=pending(commons), commonsFailed=(match failure(commons) { case some(f) => true, case none => false }), showCommons=showCommons)
+                  else if taxonPage.missing and not pending(taxonPage) and taxonShows(taxonPage, e.params.kingdom, e.params.name, e.params.id)
+                    NotFound(id=`taxon-${e.id}`, title="Taxon not found", message=(e.params.id != "" ? `observ.ing’s taxonomy has no ${e.params.id}.` : `observ.ing’s taxonomy has no ${e.params.name} in ${e.params.kingdom}.`),
+                      retry=reloadTaxon, testPrefix="taxon")
                   else
                     Waiting(id=`taxon-${e.id}`, busy=pending(taxonPage), error=taxonError, retry=reloadTaxon, testPrefix="taxon")
 
@@ -1104,7 +1444,7 @@ component App
                               if chosenLabel(batchTaxa, f.path) == ""
                                 for g in batchGuesses.filter(x => x.path == f.path and x.scientificName != "") key=g.path
                                   button press=useGuess(f.path, g.scientificName, g.rank, g.kingdom, g.label) testId=`batch-use-${n}`
-                                    text `Use ${g.label} (${g.confidence}%)`
+                                    text (g.fallback ? `Use ${g.label} (${g.rank}, ${g.confidence}% likely)` : `Use ${g.label} (${g.confidence}%)`)
                               else
                                 button press=clearGuess(f.path) testId=`batch-clear-${n}`
                                   text "Change to Unidentified"
@@ -1142,22 +1482,35 @@ component App
                     if liveGuesses.length == 0
                       text (livePath == "" ? "Point the camera at what you see." : (pending(liveGuesses) ? "Looking…" : "Nothing recognised yet.")) color="-exact-secondary-label" testId="live-hint"
 
-              if e.name == "new"
+              if e.name == "new" or e.name == "edit"
                 // A pushed screen, not a sheet: Exact's web sheet grows with its content instead
                 // of scrolling, which would put Save off a short window. Back cancels.
                 column navigationKey=`${e.id}` navigationScroll="new-form" position="absolute" inset=0
                   header display="flex" flex-wrap="wrap" align-items="center" gap=8 padding="8px 16px"
-                    text "New Observation" role="heading" aria-level=2 flex=1
-                    button press=saveNew buttonStyle="bordered-prominent" disabled=(not canSave) testId="new-save"
-                      text (pending(created) ? "Saving…" : "Save")
+                    text (e.name == "edit" ? "Edit Observation" : "New Observation") role="heading" aria-level=2 flex=1
+                    if e.name == "edit"
+                      button press=saveEdit buttonStyle="bordered-prominent" disabled=(not canUpdate) testId="edit-save"
+                        text (pending(updated) ? "Saving…" : "Save")
+                    else
+                      button press=saveNew buttonStyle="bordered-prominent" disabled=(not canSave) testId="new-save"
+                        text (pending(created) ? "Saving…" : "Save")
                   list id="new-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                    if createError != "" and not pending(created)
+                    if e.name == "new" and createError != "" and not pending(created)
                       section
                         row
                           text createError color="-exact-system-red" flex=1 min-width=0 testId="new-error"
+                    if e.name == "edit" and updateError != "" and not pending(updated)
+                      section
+                        row
+                          text updateError color="-exact-system-red" flex=1 min-width=0 testId="edit-error"
                     section
                       header
                         text "Photos"
+                      if e.name == "edit" and keptPhotos.length > 0
+                        row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
+                          for p, n in keptPhotos key=p.index
+                            button press=dropKept(p.index) aria-label=`Remove photo ${n + 1}` appearance="none" testId=`edit-photo-${n}`
+                              image p.thumb width=72 height=72 object-fit="cover" border-radius=8
                       if newFacts.length > 0
                         row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
                           for f, n in newFacts key=f.path
@@ -1169,10 +1522,10 @@ component App
                                   image "symbol:photo" color="-exact-secondary-label"
                       row
                         button press=choosePhotos testId="new-add-photos"
-                          text (newPhotos.length > 0 ? "Add More Photos" : "Add Photos")
+                          text (newPhotos.length > 0 or (e.name == "edit" and keptPhotos.length > 0) ? "Add More Photos" : "Add Photos")
                         input type="file" accept="image/*" multiple=true id="new-photos" testId="new-photos" display="none" change=addPhotos
                       footer
-                        text (pending(newFacts) ? "Reading your photos…" : (newPhotos.length > 0 ? "Tap a photo to remove it." : "The first photo’s date and place fill in below.")) testId="new-photos-note"
+                        text (pending(newFacts) ? "Reading your photos…" : (newPhotos.length > 0 or (e.name == "edit" and keptPhotos.length > 0) ? "Tap a photo to remove it." : (e.name == "edit" ? "" : "The first photo’s date and place fill in below."))) testId="new-photos-note"
                     section
                       header
                         text "Species"
@@ -1183,21 +1536,41 @@ component App
                             text capitalized(newTaxonRank) font="-exact-footnote" color="-exact-secondary-label"
                           button press=clearNewTaxon aria-label="Change species" testId="new-taxon-clear"
                             image "symbol:close"
+                        if newTaxonTyped
+                          row flex-wrap="wrap" gap=8
+                            text "Kingdom" flex=1
+                            select value=newTaxonKingdom change=pickTypedKingdom aria-label="Kingdom of the name" testId="new-taxon-kingdom"
+                              option "Choose…" value=""
+                              for k in kingdoms key=k.value
+                                option k.label value=k.value
+                          row flex-wrap="wrap" gap=8
+                            text "Rank (optional)" flex=1
+                            select value=newTaxonRank change=pickTypedRank aria-label="Rank of the name" testId="new-taxon-rank"
+                              option "Not given" value=""
+                              for r in ranks key=r
+                                option capitalized(r) value=r
                       else
                         for sg, n in newSuggestions key=sg.scientificName
+                          if sg.above != ""
+                            text sg.above font="-exact-footnote" color="-exact-secondary-label" testId="suggestion-species-label"
                           row press=pickTaxon(sg.scientificName, sg.rank, sg.kingdom, (sg.commonName != "" ? `${sg.commonName} · ${sg.scientificName}` : sg.scientificName))
                             role="button" tabindex=0 flex-wrap="wrap" gap=8 testId=`suggestion-${n}`
-                            text (sg.commonName != "" ? `${sg.commonName} · ${sg.scientificName}` : sg.scientificName) color="-exact-link" flex=1 min-width=0
-                            text (sg.inRange ? `${sg.confidence}%` : `${sg.confidence}% · out of range`) color="-exact-secondary-label"
+                            text (sg.commonName != "" ? `${sg.commonName} · ${sg.scientificName}` : sg.scientificName) color="-exact-link" flex=1 min-width=0 testId=`suggestion-name-${n}`
+                            text (sg.fallback ? `${capitalized(sg.rank)} · ${sg.confidence}% likely` : sg.inRange ? `${sg.confidence}%` : `${sg.confidence}% · out of range`) color="-exact-secondary-label" testId=`suggestion-score-${n}`
                         row
                           input type="search" value=newTaxonQuery input=searchNewTaxon placeholder="Search for a species" aria-label="Search for a species"
                             flex=1 min-width=0 testId="new-taxon-search"
                         for t, n in newFound key=`${t.kingdom}/${t.name}`
                           row press=pickTaxon(t.scientificName, t.rank, t.kingdom, (t.commonName != "" ? `${t.commonName} · ${t.scientificName}` : t.scientificName))
-                            role="button" tabindex=0 testId=`new-found-${n}`
+                            role="button" tabindex=0 flex-wrap="wrap" gap="2px 8px" testId=`new-found-${n}`
                             text (t.commonName != "" ? `${t.commonName} · ${t.scientificName}` : t.scientificName) color="-exact-link" flex=1 min-width=0
+                            if t.synonym != ""
+                              text `syn. ${t.synonym}` font="-exact-footnote" color="-exact-secondary-label"
+                        if newTaxonQuery.trim().length >= 2 and not pending(newFound)
+                          row press=useTypedName role="button" tabindex=0 testId="new-taxon-typed"
+                            text `Use “${newTaxonQuery.trim()}” as typed` color="-exact-link" flex=1 min-width=0
                       footer
-                        text (newTaxonName != "" ? "" : (pending(newSuggestions) ? "Looking at your photo…" : (newSuggestions.length > 0 ? "Suggestions from your first photo." : "Leave it empty if you don’t know: others can identify it.")))
+                        text (needsKingdom ? "A name that isn’t in the taxonomy needs its kingdom." : newTaxonName != "" ? "" : (pending(newSuggestions) ? "Looking at your photo…" : (newSuggestions.length > 0 ? "Suggestions from your first photo." : "Leave it empty if you don’t know: others can identify it.")))
                     section
                       header
                         text "When"
@@ -1207,8 +1580,18 @@ component App
                       row flex-wrap="wrap" gap=8
                         text "Time" flex=1
                         input type="time" value=newTimeShown change=setNewTime aria-label="Time observed" testId="new-time"
+                      row flex-wrap="wrap" gap=8
+                        text "Last day (optional)" flex=1
+                        input type="date" value=newEndDate change=setNewEndDate aria-label="Last day observed" testId="new-end-date"
+                      row flex-wrap="wrap" gap=8
+                        text "Time zone" flex=1
+                        select value=newZoneShown change=pickZone aria-label="Time zone" testId="new-zone"
+                          option "This device’s" value="local"
+                          for z in utcOffsets key=z
+                            option `UTC${z}` value=z
                       footer
-                        text (newDate == "" and newTime == "" and photoTakenAt != "" ? "From the photo." : "") testId="new-date-note"
+                        text (endBeforeStart ? "The last day can’t be before the first." : (newEndDate != "" ? "Over several days: the time isn’t kept." : (newDate == "" and newTime == "" and photoTakenAt != "" ? "From the photo." : "")))
+                          color=(endBeforeStart ? "-exact-system-red" : "-exact-secondary-label") testId="new-date-note"
                     section
                       header
                         text "Where"
@@ -1230,10 +1613,35 @@ component App
                         text (locateError != "" ? locateError : (newPlaced ? "Move the map to put the pin where you saw it." : (photoHasPlace ? "From the photo. Move the map to change it." : "A place is required."))) testId="new-place-note"
                     section
                       header
+                        text "Quantity"
+                      row flex-wrap="wrap" gap=8
+                        input type="text" value=newQuantity input=editQuantity placeholder="e.g. 1, 12, or 10–100" aria-label="Quantity"
+                          flex="1 1 8rem" min-width=0 testId="new-quantity"
+                        select value=newQuantityType change=pickQuantityType aria-label="Quantity type" testId="new-quantity-type"
+                          option "Individuals" value="individuals"
+                          option "Percent cover" value="percent-cover"
+                    section
+                      header
                         text "Notes"
                       row
                         textarea value=newNotes input=editNotes placeholder="What you noticed" aria-label="Notes" flex=1 min-width=0 testId="new-notes"
-                    if inat.linked
+                    section
+                      header
+                        text "Also Recorded On"
+                      for l, n in newLinks key=l
+                        row gap=8 align-items="center"
+                          text l flex=1 min-width=0 overflow-wrap="break-word" testId=`new-link-${n}`
+                          button press=removeLink(l) aria-label=`Remove link ${n + 1}` testId=`new-link-remove-${n}`
+                            image "symbol:close"
+                      row gap=8 align-items="center"
+                        input type="text" value=newLinkDraft input=editLinkDraft placeholder="https://www.inaturalist.org/observations/123456789"
+                          aria-label="Link to the same sighting elsewhere" flex=1 min-width=0 testId="new-link-draft"
+                        button press=addLink disabled=(not canAddLink) testId="new-link-add"
+                          text "Add"
+                      footer
+                        text (linkProblem != "" ? linkProblem : (newLinks.length >= 10 ? "At most 10 links." : "The same sighting on another site: an https:// or at:// link."))
+                          color=(linkProblem != "" ? "-exact-system-red" : "-exact-secondary-label") testId="new-link-note"
+                    if inat.linked and e.name == "new"
                       section
                         row
                           text "Also post to iNaturalist" flex=1 min-width=0
@@ -1242,7 +1650,7 @@ component App
                       header
                         text "License"
                       row flex-wrap="wrap" gap=8
-                        text "Photos and record" flex=1
+                        text (e.name == "edit" ? "Photos you add" : "Photos and record") flex=1
                         select value=newLicenseShown change=pickNewLicense aria-label="License" testId="new-license"
                           option "None" value=""
                           for l in licenses key=l.value
@@ -1257,10 +1665,31 @@ component App
                     input type="search" value=idQuery input=searchId placeholder="Species, genus, family…" aria-label="Search taxa to identify"
                       testId="identify-search" width="100%"
                   list id="identify-list" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+                    // As on the web: the model's suggestions for the first photo, until a name is typed.
+                    if detailPhoto != "" and idQuery.trim().length < 2
+                      section
+                        if idPhoto == ""
+                          button press=visualId testId="identify-visual-id"
+                            image "symbol:sparkles"
+                            text "Visual ID"
+                        else
+                          for sg, n in idSuggestions key=sg.scientificName
+                            if sg.above != ""
+                              text sg.above font="-exact-footnote" color="-exact-secondary-label" testId="identify-species-label"
+                            button press=pickId(sg.scientificName, sg.rank, sg.kingdom) disabled=pending(identified) testId=`identify-suggestion-${n}`
+                              text (sg.commonName != "" ? `${sg.commonName} · ${sg.scientificName}` : sg.scientificName) flex=1 min-width=0 testId=`identify-suggestion-name-${n}`
+                              text (sg.fallback ? `${capitalized(sg.rank)} · ${sg.confidence}% likely` : sg.inRange ? `${sg.confidence}%` : `${sg.confidence}% · out of range`) color="-exact-secondary-label" testId=`identify-suggestion-score-${n}`
+                          if idSuggestions.length == 0
+                            row
+                              text (pending(idSuggestions) ? "Looking at the photo…" : "No suggestions for this photo.") color="-exact-secondary-label" testId="identify-visual-note"
+                        footer
+                          text "Suggestions from the observation’s first photo."
                     section
                       for t, n in idFound key=`${t.kingdom}/${t.name}`
                         button press=pickId(t.scientificName, t.rank, t.kingdom) disabled=pending(identified) testId=`identify-${n}`
                           text (t.commonName != "" ? `${t.commonName} · ${t.scientificName}` : t.scientificName) flex=1 min-width=0
+                          if t.synonym != ""
+                            text `syn. ${t.synonym}` font="-exact-footnote" color="-exact-secondary-label"
                       if idFound.length == 0
                         row
                           text (idQuery.trim().length < 2 ? "Type at least two letters." : (pending(idFound) ? "Searching…" : "No taxa found.")) color="-exact-secondary-label"
@@ -1300,6 +1729,127 @@ component App
                         section
                           button press=moreNotes disabled=pending(notes) testId="more-notes"
                             text (pending(notes) ? "Loading…" : "Show More")
+
+              if e.name == "docs"
+                column navigationKey=`${e.id}` navigationScroll="docs-list" position="absolute" inset=0
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Docs" role="heading" aria-level=1 flex=1
+                  list id="docs-list" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+                    section
+                      link href=path("lexicons") testId="docs-lexicons"
+                        DocRow(title="Lexicons", about="AT Protocol record schemas that define how data is stored.", external=false)
+                      button press=openExternal(about.apiDocs) testId="docs-api"
+                        DocRow(title="API", about="OpenAPI reference for the HTTP API, browsable in Swagger UI.", external=true)
+                      link href=path("transparency") testId="docs-transparency"
+                        DocRow(title="Transparency", about="Monthly Google Cloud hosting costs for observ.ing.", external=false)
+                      link href=path("serviceStatus") testId="docs-status"
+                        DocRow(title="Status", about="Which services are running right now, and which are asleep.", external=false)
+                      button press=openExternal("https://storybook.observ.ing") testId="docs-storybook"
+                        DocRow(title="Storybook", about="Interactive component library and UI documentation for observ.ing’s website.", external=true)
+                      button press=openExternal("https://github.com/observ-ing/core") testId="docs-source"
+                        DocRow(title="Source Code", about="Browse the project on GitHub.", external=true)
+                      footer
+                        text "Reference material and resources for observ.ing."
+
+              if e.name == "lexicons"
+                column navigationKey=`${e.id}` navigationScroll="lexicons-page" position="absolute" inset=0
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Lexicons" role="heading" aria-level=1 flex=1
+                  scroll id="lexicons-page" flex=1 min-height=0 overflow-x="hidden" testId="lexicons-page"
+                    column gap=16 padding=16 width="100%" max-width="50rem" margin="0 auto" box-sizing="border-box"
+                      text "observ.ing is built on the AT Protocol. All its data is stored as records defined by these Lexicon schemas, which follow the Darwin Core biodiversity standards." color="-exact-secondary-label"
+                      row gap=8 flex-wrap="wrap"
+                        button press=openExternal("https://atproto.com") testId="lexicons-atproto"
+                          text "AT Protocol"
+                        button press=openExternal("https://atproto.com/guides/lexicon")
+                          text "Lexicon"
+                        button press=openExternal("https://dwc.tdwg.org")
+                          text "Darwin Core"
+                      text "Project Lexicons" role="heading" aria-level=2 font="-exact-title3" font-weight=600
+                      for l in lexicons.filter(l => l.project) key=l.id
+                        LexiconCard(l=l)
+                      text "External Lexicons" role="heading" aria-level=2 font="-exact-title3" font-weight=600
+                      text "Third-party AT Protocol lexicons observ.ing uses." color="-exact-secondary-label"
+                      for l in lexicons.filter(l => not l.project) key=l.id
+                        LexiconCard(l=l)
+
+              if e.name == "transparency"
+                column navigationKey=`${e.id}` navigationScroll="transparency-page" position="absolute" inset=0
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Transparency" role="heading" aria-level=1 flex=1
+                  scroll id="transparency-page" flex=1 min-height=0 overflow-x="hidden" testId="transparency-page"
+                    column gap=16 padding=16 width="100%" max-width="60rem" margin="0 auto" box-sizing="border-box"
+                      text costs.notes color="-exact-secondary-label" testId="transparency-notes"
+                      if costs.rows.length == 0
+                        text "No cost data has been recorded yet." color="-exact-secondary-label"
+                      else
+                        // As wide as its columns: it scrolls sideways on a narrow window.
+                        scroll overflow-x="auto" overflow-y="hidden" width="100%" testId="cost-table"
+                          table aria-label="Monthly hosting costs" font="-exact-footnote" border-spacing=0 white-space="nowrap"
+                            thead
+                              tr
+                                th scope="col" text-align="start" padding="6px 8px"
+                                  text "Month"
+                                for c in costs.columns key=c
+                                  th scope="col" text-align="end" padding="6px 8px"
+                                    text c
+                                th scope="col" text-align="end" padding="6px 8px"
+                                  text "Total"
+                            tbody
+                              for r, n in costs.rows key=r.month
+                                tr
+                                  th scope="row" text-align="start" font-weight=400 border-top="1px solid -exact-separator" padding="6px 8px"
+                                    text r.month testId=`cost-month-${n}`
+                                  for v, i in r.cells key=i
+                                    td text-align="end" border-top="1px solid -exact-separator" padding="6px 8px"
+                                      text v
+                                  td text-align="end" font-weight=600 border-top="1px solid -exact-separator" padding="6px 8px"
+                                    text r.total testId=`cost-total-${n}`
+                            tfoot
+                              tr
+                                th scope="row" text-align="start" border-top="1px solid -exact-separator" padding="6px 8px"
+                                  text "Total"
+                                for v, i in costs.totals key=i
+                                  td text-align="end" font-weight=600 border-top="1px solid -exact-separator" padding="6px 8px"
+                                    text v
+                                td text-align="end" font-weight=600 border-top="1px solid -exact-separator" padding="6px 8px"
+                                  text costs.total testId="cost-grand-total"
+                      column gap=10
+                        for c in costs.categories key=c.name
+                          column gap=2
+                            text c.name font-weight=600
+                            text c.description font="-exact-footnote" color="-exact-secondary-label"
+
+              if e.name == "serviceStatus"
+                column navigationKey=`${e.id}` navigationScroll="status-list" position="absolute" inset=0
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Status" role="heading" aria-level=1 flex=1
+                  text "Which parts of observ.ing are running right now. To save money, most services scale down to nothing when no one is using them (asleep) and start back up on the next request."
+                    padding="4px 20px 0" font="-exact-footnote" color="-exact-secondary-label"
+                  list id="status-list" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+                    section
+                      if services.services.length == 0
+                        row gap=8 flex-wrap="wrap" align-items="center"
+                          text (servicesError != "" ? servicesError : "Checking…") flex=1 color="-exact-secondary-label" testId="status-note"
+                          if servicesError != ""
+                            button press=reloadServices testId="status-retry"
+                              text "Try Again"
+                      for s in services.services key=s.id
+                        row gap=12 align-items="flex-start" testId=`service-${s.id}`
+                          column flex=1 min-width=0 gap=2
+                            text s.name
+                            text s.description font="-exact-footnote" color="-exact-secondary-label"
+                          column align-items="flex-end" gap=2 flex-shrink=0
+                            // The colour is a dot's: as text, green is too light to read on white.
+                            row gap=6 align-items="center"
+                              view width=8 height=8 border-radius=4
+                                background-color=(s.state == "awake" or s.state == "up" ? "-exact-system-green" : (s.state == "down" ? "-exact-system-red" : "-exact-secondary-label"))
+                              text s.label font="-exact-footnote" font-weight=600 testId=`service-${s.id}-state`
+                            if s.summary != ""
+                              text s.summary font="-exact-footnote" color="-exact-secondary-label" testId=`service-${s.id}-summary`
+                      footer
+                        text (services.checkedAt > 0 ? `Checked ${formatDay(services.checkedAt, now, offset, "day-time")}. Instance counts trail by about 3 minutes. Opening this page wakes the website and API, so it always shows as awake here.` : "")
+                          testId="status-checked"
 
               if e.name == "app"
                 column navigationKey=`${e.id}` navigationScroll="app-page" position="absolute" inset=0
@@ -1392,6 +1942,23 @@ component App
                       section
                         button press=signIn disabled=(handleDraft.trim() == "" or pending(signedIn)) testId="sign-in"
                           text (pending(signedIn) ? "Signing In…" : "Sign In")
+                    section testId="appearance"
+                      header
+                        text "Appearance"
+                      row flex-wrap="wrap" gap=8
+                        text "Theme" flex=1
+                        select value=theme change=pickTheme aria-label="Theme" testId="theme"
+                          option "System" value="system"
+                          option "Light" value="light"
+                          option "Dark" value="dark"
+                      footer
+                        text (theme == "system" ? "Follows your device’s light or dark setting." : "")
+                    section testId="about"
+                      link href=path("docs") testId="account-docs"
+                        text "Docs" flex=1
+                        image "symbol:forward-chevron"
+                      footer
+                        text "The lexicons, the API, hosting costs, service status and source code."
                     if downloads.android != ""
                       section testId="downloads"
                         link href=path("app") testId="account-app"
@@ -1428,6 +1995,10 @@ component App
         button role="tab" aria-controls="panel-account" aria-selected=(nav.tab == "account") press=pick("account") testId="tab-account" flex=1
           image "symbol:person"
           text (account.signedIn ? "You" : "Sign In")
+      if toast != ""
+        text toast position="absolute" bottom="calc(6rem + env(safe-area-inset-bottom))" left=16 right=16 max-width="24rem" margin="0 auto"
+          padding=12 border-radius=12 text-align="center" backgroundMaterial="thin" box-shadow="0 4px 16px rgba(0, 0, 0, 0.2)"
+          pointer-events="none" aria-live="polite" testId="toast"
 
 
 // Observations as a grid of cards that fills the width: two across on a phone,
@@ -1445,6 +2016,104 @@ component ObservationGrid
 
 // An observation as a card: the photo square across the card's width, its
 // names and who saw it when under it. The whole card opens it.
+// Observations as a table of their records, one row each, as wide as its
+// columns: it scrolls sideways on a narrow window. A row's name opens it.
+component ObservationTable
+  props
+    items: Observation[]
+  view
+    scroll overflow-x="auto" overflow-y="hidden" width="100%" testId="obs-table"
+      table aria-label="Observations" font="-exact-footnote" border-spacing=0 white-space="nowrap"
+        thead
+          tr
+            th scope="col"
+              text ""
+            th scope="col" text-align="start" padding="6px 8px"
+              text "Scientific name"
+            th scope="col" text-align="start" padding="6px 8px"
+              text "Common name"
+            th scope="col" text-align="start" padding="6px 8px"
+              text "Rank"
+            th scope="col" text-align="start" padding="6px 8px"
+              text "Kingdom"
+            th scope="col" text-align="start" padding="6px 8px"
+              text "Phylum"
+            th scope="col" text-align="start" padding="6px 8px"
+              text "Class"
+            th scope="col" text-align="start" padding="6px 8px"
+              text "Order"
+            th scope="col" text-align="start" padding="6px 8px"
+              text "Family"
+            th scope="col" text-align="start" padding="6px 8px"
+              text "Genus"
+            th scope="col" text-align="start" padding="6px 8px"
+              text "Observer"
+            th scope="col" text-align="start" padding="6px 8px"
+              text "Date"
+            th scope="col" text-align="end" padding="6px 8px"
+              text "Lat"
+            th scope="col" text-align="end" padding="6px 8px"
+              text "Lng"
+            th scope="col" text-align="end" padding="6px 8px"
+              text "± m"
+            th scope="col" text-align="start" padding="6px 8px"
+              text "Qty"
+            th scope="col" text-align="end" padding="6px 8px"
+              text "IDs"
+            th scope="col" text-align="end" padding="6px 8px"
+              text "Likes"
+            th scope="col" text-align="start" padding="6px 8px"
+              text "Quality"
+            th scope="col" text-align="start" padding="6px 8px"
+              text "Posted"
+        tbody
+          for o in items key=`${o.did}/${o.rkey}`
+            tr
+              td border-top="1px solid -exact-separator" padding=4
+                if o.photo != ""
+                  image o.photo alt="" width=36 height=36 object-fit="cover" border-radius=4 display="block"
+                else
+                  column width=36 height=36 border-radius=4 background-color="-exact-secondary-fill"
+              td border-top="1px solid -exact-separator" padding="6px 8px"
+                link href=path("observation", o.did, o.rkey) aria-label=`View observation of ${titleOf(o)}` testId=`trow-${o.rkey}`
+                  text (o.scientificName != "" ? o.scientificName : "Unknown") font-style=(o.scientificName != "" ? "italic" : "normal") font-weight=500
+              td border-top="1px solid -exact-separator" padding="6px 8px"
+                text (o.commonName != "" ? o.commonName : "—")
+              td border-top="1px solid -exact-separator" padding="6px 8px"
+                text (o.rank != "" ? o.rank : "—") color="-exact-secondary-label"
+              td border-top="1px solid -exact-separator" padding="6px 8px"
+                text (o.kingdom != "" ? o.kingdom : "—") color="-exact-secondary-label"
+              td border-top="1px solid -exact-separator" padding="6px 8px"
+                text o.phylum color="-exact-secondary-label"
+              td border-top="1px solid -exact-separator" padding="6px 8px"
+                text o.taxonClass color="-exact-secondary-label"
+              td border-top="1px solid -exact-separator" padding="6px 8px"
+                text o.order color="-exact-secondary-label"
+              td border-top="1px solid -exact-separator" padding="6px 8px"
+                text o.family color="-exact-secondary-label"
+              td border-top="1px solid -exact-separator" padding="6px 8px"
+                text o.genus color="-exact-secondary-label" font-style="italic"
+              td border-top="1px solid -exact-separator" padding="6px 8px"
+                text o.observer
+              td border-top="1px solid -exact-separator" padding="6px 8px" testId=`trow-date-${o.rkey}`
+                text o.eventDay
+              td border-top="1px solid -exact-separator" padding="6px 8px" text-align="end"
+                text o.latText font-variant-numeric="tabular-nums"
+              td border-top="1px solid -exact-separator" padding="6px 8px" text-align="end"
+                text o.lngText font-variant-numeric="tabular-nums"
+              td border-top="1px solid -exact-separator" padding="6px 8px" text-align="end"
+                text o.uncertaintyText font-variant-numeric="tabular-nums"
+              td border-top="1px solid -exact-separator" padding="6px 8px"
+                text o.quantity
+              td border-top="1px solid -exact-separator" padding="6px 8px" text-align="end"
+                text formatNumber(o.identifications, "decimal") font-variant-numeric="tabular-nums"
+              td border-top="1px solid -exact-separator" padding="6px 8px" text-align="end"
+                text formatNumber(o.likes, "decimal") font-variant-numeric="tabular-nums"
+              td border-top="1px solid -exact-separator" padding="6px 8px" testId=`trow-quality-${o.rkey}`
+                text (o.issues != "" ? o.issues : "—") color="-exact-secondary-label"
+              td border-top="1px solid -exact-separator" padding="6px 8px"
+                text o.postedDay color="-exact-secondary-label"
+
 component ObservationCard
   props
     o: Observation
@@ -1509,6 +2178,8 @@ component TaxonLinkRow
         column flex=1 min-width=0 gap=2
           text taxonTitle(t.commonName, t.scientificName) testId=`${testId}-name`
           text (t.commonName != "" ? `${capitalized(t.rank)} · ${t.scientificName}` : capitalized(t.rank)) font="-exact-footnote" color="-exact-secondary-label"
+          if t.synonym != ""
+            text `syn. ${t.synonym}` font="-exact-footnote" color="-exact-secondary-label" testId=`${testId}-synonym`
       image "symbol:forward-chevron"
 
 component Stat
@@ -1538,6 +2209,69 @@ component Waiting
       else
         progress aria-label="Loading" testId=`${testPrefix}-loading`
 
+// What a screen says when the appview has no such thing. Try Again stays: a link
+// can be right and early, before the appview has indexed what it names.
+component NotFound
+  props
+    id: string
+    title: string
+    message: string
+    retry: action
+    testPrefix: string
+  view
+    column id=id flex=1 justify-content="center" align-items="center" gap=12 padding=24
+      text title role="heading" aria-level=2 font="-exact-headline" text-align="center" testId=`${testPrefix}-not-found`
+      text message color="-exact-secondary-label" text-align="center" max-width="24rem" overflow-wrap="break-word"
+      button press=retry testId=`${testPrefix}-retry`
+        text "Try Again"
+
+// A row of the Docs page: a page here (a chevron) or a site elsewhere (a link).
+component DocRow
+  props
+    title: string
+    about: string
+    external: bool
+  view
+    row gap=12 align-items="center" flex=1 min-width=0 padding="8px 0"
+      column flex=1 min-width=0 gap=2
+        text title
+        text about font="-exact-footnote" color="-exact-secondary-label"
+      image (external ? "symbol:link" : "symbol:forward-chevron") color="-exact-secondary-label"
+
+// A lexicon: its id and what it's for, then each definition and its properties.
+component LexiconCard
+  props
+    l: Lexicon
+  view
+    column class=Card gap=12 testId=`lexicon-${l.id}`
+      column gap=4
+        text l.id font-family="ui-monospace, monospace" font-weight=700 overflow-wrap="anywhere"
+        if l.description != ""
+          text l.description color="-exact-secondary-label" overflow-wrap="break-word"
+      for d in l.defs key=d.name
+        column gap=4
+          row gap="2px 8px" flex-wrap="wrap" align-items="baseline"
+            text `#${d.name}` font-family="ui-monospace, monospace" font-weight=600
+            text d.type font="-exact-footnote" color="-exact-secondary-label"
+            if d.key != ""
+              text `key: ${d.key}` font="-exact-footnote" color="-exact-secondary-label"
+          if d.description != ""
+            text d.description font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="break-word"
+          for p in d.props key=p.name
+            column gap=2 padding="8px 0" border-top="1px solid -exact-separator" testId=`lexprop-${l.id}-${d.name}-${p.name}`
+              row gap="2px 8px" flex-wrap="wrap" align-items="baseline"
+                text p.name font-family="ui-monospace, monospace" font-weight=600 overflow-wrap="anywhere"
+                  color=(p.deprecated ? "-exact-secondary-label" : "-exact-label") text-decoration=(p.deprecated ? "line-through" : "none")
+                text p.type font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere"
+                if p.required
+                  text "required" font="-exact-footnote" color="-exact-system-orange"
+              if p.description != ""
+                text p.description font="-exact-footnote" overflow-wrap="break-word"
+              if p.values.length > 0
+                text p.values.join(" · ") font="-exact-footnote" font-family="ui-monospace, monospace" color="-exact-secondary-label" overflow-wrap="anywhere"
+              if p.notes != ""
+                text p.notes font="-exact-footnote" color="-exact-secondary-label"
+
 // One observation: its photos, names, data quality, facts, map, identifications, comments and links.
 component ObservationDetail
   props
@@ -1551,8 +2285,13 @@ component ObservationDetail
     likeBusy: bool
     likeError: string
     openIdentify: action
+    canAgree: bool
+    agree: action
+    agreeBusy: bool
+    agreeError: string
     withdrawError: string
     removeError: string
+    edit: action
     commentDraft: string
     editComment: action
     postComment: action
@@ -1564,179 +2303,188 @@ component ObservationDetail
     crosspostBusy: bool
     crosspostError: string
   view
-    list id=scrollId appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-      if d.photos.length > 0
-        section
-          for p in d.photos.slice(0, 1) key=p.index
-            link href=path("photo", d.did, d.rkey, p.index.toString()) testId="detail-photo"
-              image p.url width="100%" aspect-ratio="4 / 3" object-fit="cover" border-radius=10 aria-label=`Photo of ${titleOf(d.obs)}`
-          if d.photos.length > 1
-            row gap=8 flex-wrap="wrap"
-              for p in d.photos.slice(1) key=p.index
-                link href=path("photo", d.did, d.rkey, p.index.toString()) testId=`detail-photo-${p.index}`
-                  image p.thumb width=72 height=72 object-fit="cover" border-radius=8 aria-label=`Photo ${p.index + 1} of ${titleOf(d.obs)}`
-          footer
-            text (d.photos.length > 1 ? `${d.photos.length} photos` : match first(d.photos) { case some(p) => (p.license != "" ? `Photo ${p.license}` : ""), case none => "" })
-      section
-        if d.taxonName != ""
-          link href=path("taxon", d.taxonKingdom, d.taxonName) testId="detail-taxon"
-            column flex=1 min-width=0 gap=2
-              text titleOf(d.obs) font="-exact-title2"
-              if d.obs.scientificName != "" and d.obs.commonName != ""
-                text d.obs.scientificName font-style="italic" color="-exact-secondary-label" testId="detail-sci"
-              if d.obs.rank != ""
-                text capitalized(d.obs.rank) font="-exact-footnote" color="-exact-secondary-label"
-            image "symbol:forward-chevron"
-        else
-          row
-            text titleOf(d.obs) font="-exact-title2"
-        if d.obs.needsId
-          row gap=8
-            image "symbol:alert" color="-exact-system-orange"
-            text "Needs an identification" flex=1 min-width=0 testId="needs-id"
-      section
-        header
-          text "Observation"
-        row
-          text "Observed" flex=1
-          text formatDay(d.obs.observedAt, now, d.obs.observedOffset, "day-time") color="-exact-secondary-label" testId="detail-date"
-        link href=path("profile", d.obs.observerDid) testId="detail-observer-link"
-          text "By" flex=1
-          text (d.obs.handle != "" ? `${d.obs.observer} (${d.obs.handle})` : d.obs.observer) color="-exact-secondary-label" testId="detail-observer"
-          image "symbol:forward-chevron"
-        if d.obs.place != ""
-          row
-            text "Location" flex=1
-            text d.obs.place color="-exact-secondary-label" testId="detail-place"
-        row
-          text "Likes" flex=1
-          text countOf(d.obs.likes, "like", "likes") color="-exact-secondary-label" testId="like-count"
-          button press=toggleLike disabled=likeBusy aria-label=(d.liked ? "Unlike" : "Like") aria-pressed=d.liked testId="like"
-            image (d.liked ? "symbol:heart-fill" : "symbol:heart")
-        if likeError != ""
-          row
-            text likeError color="-exact-system-red" flex=1 min-width=0 testId="like-error"
-      if d.hasLocation
-        section
-          exact-map latitude=d.latitude longitude=d.longitude zoomLevel=some(12)
-            markers=some([MapMarker(id="here", latitude=d.latitude, longitude=d.longitude, title=some(titleOf(d.obs)))])
-            height=220 width="100%" border-radius=10 testId="detail-map" aria-label=`Map: observed at ${d.obs.place}`
-      if d.issues.length > 0
-        section testId="data-quality"
-          header
-            text "Data Quality"
-          for i in d.issues key=i
-            row
-              image "symbol:alert" color="-exact-system-orange"
-              text i flex=1 min-width=0
-      if d.obs.lineage != ""
-        section
-          header
-            text "Taxonomy"
-          row padding-top=8 padding-bottom=8
-            text d.obs.lineage flex=1 min-width=0 testId="detail-lineage"
-      section testId="identifications"
-        header
-          text countOf(d.identifications.length, "Identification", "Identifications")
-        for i, n in d.identifications key=i.uri
-          if i.kingdom != ""
-            link href=path("taxon", i.kingdom, i.scientificName) testId=`ident-${n}`
-              IdText(i=i, now=now, offset=offset)
-              image "symbol:forward-chevron"
-          else
-            row testId=`ident-${n}`
-              IdText(i=i, now=now, offset=offset)
-        if d.identifications.length == 0
-          row
-            text "No identifications yet." color="-exact-secondary-label"
-        row
-          button press=openIdentify testId="suggest-id"
-            text (signedIn ? "Suggest an Identification" : "Sign In to Suggest an Identification")
-        if d.identifications.filter(i => i.mine).length > 0
-          row
-            button commandfor="withdraw" command="show-modal" destructive=true testId="withdraw-id"
-              text "Withdraw Your Identification"
-        if withdrawError != ""
-          row
-            text withdrawError color="-exact-system-red" flex=1 min-width=0 testId="withdraw-error"
-      section testId="comments"
-        header
-          text countOf(d.comments.length, "Comment", "Comments")
-        for c, n in d.comments key=c.uri
-          row padding-top=8 padding-bottom=8
-            column flex=1 min-width=0 gap=4
-              text `${c.who} · ${formatDay(c.at, now, offset, "day")}` font="-exact-footnote" color="-exact-secondary-label"
-              text c.body testId=`comment-${n}`
-        if d.comments.length == 0
-          row
-            text "No comments yet." color="-exact-secondary-label"
-        if signedIn
-          row
-            textarea value=commentDraft input=editComment placeholder="Add a comment" aria-label="Comment" flex=1 min-width=0 testId="comment-draft"
-          row
-            button press=postComment disabled=(commentDraft.trim() == "" or commentBusy) testId="post-comment"
-              text (commentBusy ? "Posting…" : "Post Comment")
-          if commentError != ""
-            row
-              text commentError color="-exact-system-red" flex=1 min-width=0 testId="comment-error"
-      if d.obs.remarks != "" or d.eventRemarks != ""
-        section
-          header
-            text "Remarks"
-          if d.obs.remarks != ""
-            row padding-top=8 padding-bottom=8
-              text d.obs.remarks flex=1 min-width=0 testId="detail-remarks"
-          if d.eventRemarks != ""
-            row padding-top=8 padding-bottom=8
-              text d.eventRemarks flex=1 min-width=0 color="-exact-secondary-label" testId="detail-event-remarks"
-      if d.links.length > 0
-        section
-          header
-            text "Elsewhere"
-          for l in d.links key=l.url
-            row
-              button press=openExternal(l.url) testId=`external-${l.label}`
-                text `View on ${l.label}`
-      if d.mine and inatLinked
-        section testId="crosspost"
-          header
-            text "iNaturalist"
-          row
-            text (crosspost.status == "synced" ? "Posted to iNaturalist." : (crosspost.status == "pending" ? "Posting to iNaturalist…" : (crosspost.status == "failed" ? `Couldn’t post: ${crosspost.error}` : "Not on iNaturalist yet.")))
-              color=(crosspost.status == "failed" ? "-exact-system-red" : "-exact-label") flex=1 min-width=0 testId="crosspost-status"
-          if crosspost.url != ""
-            row
-              button press=openExternal(crosspost.url) testId="crosspost-view"
-                text "View on iNaturalist"
-          if crosspost.status == "" or crosspost.status == "failed"
-            row
-              button press=postToInat disabled=crosspostBusy testId="crosspost-post"
-                text (crosspostBusy ? "Posting…" : (crosspost.status == "failed" ? "Try Posting Again" : "Post to iNaturalist"))
-          if crosspostError != ""
-            row
-              text crosspostError color="-exact-system-red" flex=1 min-width=0 testId="crosspost-error"
-      if d.mine
-        section
-          button commandfor="delete-observation" command="show-modal" destructive=true testId="delete-observation"
-            text "Delete Observation"
-          if removeError != ""
-            row
-              text removeError color="-exact-system-red" flex=1 min-width=0 testId="delete-error"
+    // A content screen, as Explore and the taxon page: cards on a scroll, in two rows
+    // of a main and a side column. Wide: the photos beside the name and facts, then the
+    // conversation (identifications, comments) beside the map and the rest. A phone
+    // stacks them in that order: photo, name, facts, conversation, map.
+    scroll id=scrollId flex=1 min-height=0 overflow-x="hidden"
+      column gap=16 padding=16 width="100%" max-width="75rem" margin="0 auto" box-sizing="border-box"
+        row gap=16 flex-wrap="wrap" align-items="flex-start"
+          column flex="3 1 26rem" min-width=0 gap=16
+            if d.photos.length > 0
+              column gap=8
+                for p in d.photos.slice(0, 1) key=p.index
+                  link href=path("photo", d.did, d.rkey, p.index.toString()) testId="detail-photo" display="block" border-radius=12
+                    image p.url width="100%" aspect-ratio="4 / 3" object-fit="cover" border-radius=12 background-color="-exact-secondary-fill" aria-label=`Photo of ${titleOf(d.obs)}`
+                if d.photos.length > 1
+                  row gap=8 flex-wrap="wrap"
+                    for p in d.photos.slice(1) key=p.index
+                      link href=path("photo", d.did, d.rkey, p.index.toString()) testId=`detail-photo-${p.index}` border-radius=8
+                        image p.thumb width="4.5rem" height="4.5rem" object-fit="cover" border-radius=8 background-color="-exact-secondary-fill" aria-label=`Photo ${p.index + 1} of ${titleOf(d.obs)}`
+                text (d.photos.length > 1 ? `${d.photos.length} photos` : match first(d.photos) { case some(p) => (p.license != "" ? `Photo ${p.license}` : ""), case none => "" }) overflow-wrap="break-word"
+                  font="-exact-footnote" color="-exact-secondary-label"
+          column flex="2 1 18rem" min-width=0 gap=16
+            column class=Card gap=8
+              if d.taxonName != ""
+                CardLink(href=path("taxon", d.taxonKingdom, d.taxonName), testId="detail-taxon")
+                  column flex=1 min-width=0 gap=2
+                    text titleOf(d.obs) font="-exact-title2" hyphens="auto" font-style=(d.obs.commonName == "" and d.obs.scientificName != "" ? "italic" : "normal") overflow-wrap="break-word"
+                    if d.obs.scientificName != "" and d.obs.commonName != ""
+                      text d.obs.scientificName font-style="italic" color="-exact-secondary-label" testId="detail-sci" overflow-wrap="break-word"
+                    if d.obs.rank != ""
+                      text capitalized(d.obs.rank) font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="break-word"
+              else
+                text titleOf(d.obs) font="-exact-title2" hyphens="auto" overflow-wrap="break-word"
+              if d.obs.needsId
+                row gap=8 align-items="center"
+                  image "symbol:alert" color="-exact-system-orange"
+                  text "Needs an identification" flex=1 min-width=0 testId="needs-id" overflow-wrap="break-word"
+              row gap=8 align-items="center" flex-wrap="wrap"
+                button press=toggleLike disabled=likeBusy aria-label=(d.liked ? "Unlike" : "Like") aria-pressed=d.liked testId="like"
+                  image (d.liked ? "symbol:heart-fill" : "symbol:heart")
+                text countOf(d.obs.likes, "like", "likes") color="-exact-secondary-label" testId="like-count" overflow-wrap="break-word"
+              if likeError != ""
+                text likeError color="-exact-system-red" testId="like-error" overflow-wrap="break-word"
+            column class=Card padding="12px 16px" gap=4
+              Fact(label="Observed")
+                text (d.observedUntil > 0 ? `${formatDay(d.observedFrom, now, 0, "day")} – ${formatDay(d.observedUntil, now, 0, "day")}` : formatDay(d.obs.observedAt, now, d.obs.observedOffset, "day-time"))
+                  testId="detail-date" overflow-wrap="break-word"
+              CardLink(href=path("profile", d.obs.observerDid), testId="detail-observer-link")
+                Fact(label="By")
+                  text (d.obs.handle != "" ? `${d.obs.observer} (${d.obs.handle})` : d.obs.observer) testId="detail-observer" overflow-wrap="break-word"
+              if d.obs.place != ""
+                Fact(label="Location")
+                  text d.obs.place testId="detail-place" overflow-wrap="break-word"
+              if d.quantityLabel != ""
+                Fact(label="Quantity")
+                  text d.quantityLabel testId="detail-quantity" overflow-wrap="break-word"
+        row gap=16 flex-wrap="wrap" align-items="flex-start"
+          column flex="3 1 26rem" min-width=0 gap=16
+            column class=Card padding="12px 16px" gap=4 testId="identifications"
+              text countOf(d.identifications.length, "Identification", "Identifications") role="heading" aria-level=2 font="-exact-headline" hyphens="auto" overflow-wrap="break-word"
+              for i, n in d.identifications key=i.uri
+                if i.kingdom != ""
+                  CardLink(href=path("taxon", i.kingdom, i.scientificName), testId=`ident-${n}`)
+                    IdText(i=i, n=n, now=now, offset=offset)
+                else
+                  row padding="10px 0" testId=`ident-${n}`
+                    IdText(i=i, n=n, now=now, offset=offset)
+              if d.identifications.length == 0
+                text "No identifications yet." color="-exact-secondary-label" padding="6px 0" overflow-wrap="break-word"
+              row gap=8 flex-wrap="wrap" padding-top=4
+                if canAgree
+                  button press=agree disabled=agreeBusy testId="agree-id"
+                    text (agreeBusy ? "Agreeing…" : "Agree")
+                button press=openIdentify testId="suggest-id"
+                  text (signedIn ? "Suggest an Identification" : "Sign In to Suggest an Identification")
+                if d.identifications.filter(i => i.mine).length > 0
+                  button commandfor="withdraw" command="show-modal" destructive=true testId="withdraw-id"
+                    text "Withdraw Yours"
+              if agreeError != ""
+                text agreeError color="-exact-system-red" testId="agree-error" overflow-wrap="break-word"
+              if withdrawError != ""
+                text withdrawError color="-exact-system-red" testId="withdraw-error" overflow-wrap="break-word"
+            column class=Card gap=12 testId="comments"
+              text countOf(d.comments.length, "Comment", "Comments") role="heading" aria-level=2 font="-exact-headline" hyphens="auto" overflow-wrap="break-word"
+              for c, n in d.comments key=c.uri
+                column gap=4
+                  text `${c.who} · ${formatDay(c.at, now, offset, "day")}` font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="break-word"
+                  text c.body testId=`comment-${n}` overflow-wrap="break-word"
+              if d.comments.length == 0
+                text "No comments yet." color="-exact-secondary-label" overflow-wrap="break-word"
+              if signedIn
+                textarea value=commentDraft input=editComment placeholder="Add a comment" aria-label="Comment" min-width=0 testId="comment-draft"
+                row
+                  button press=postComment disabled=(commentDraft.trim() == "" or commentBusy) testId="post-comment"
+                    text (commentBusy ? "Posting…" : "Post Comment")
+                if commentError != ""
+                  text commentError color="-exact-system-red" testId="comment-error" overflow-wrap="break-word"
+            if d.obs.remarks != "" or d.eventRemarks != ""
+              column class=Card gap=8
+                text "Remarks" role="heading" aria-level=2 font="-exact-headline" hyphens="auto" overflow-wrap="break-word"
+                if d.obs.remarks != ""
+                  text d.obs.remarks testId="detail-remarks" overflow-wrap="break-word"
+                if d.eventRemarks != ""
+                  text d.eventRemarks color="-exact-secondary-label" testId="detail-event-remarks" overflow-wrap="break-word"
+          column flex="2 1 18rem" min-width=0 gap=16
+            if d.hasLocation
+              exact-map latitude=d.latitude longitude=d.longitude zoomLevel=some(12)
+                markers=some([MapMarker(id="here", latitude=d.latitude, longitude=d.longitude, title=some(titleOf(d.obs)))])
+                height=240 width="100%" border-radius=12 testId="detail-map" aria-label=`Map: observed at ${d.obs.place}`
+            if d.issues.length > 0
+              column class=Card gap=8 testId="data-quality"
+                text "Data Quality" role="heading" aria-level=2 font="-exact-headline" hyphens="auto" overflow-wrap="break-word"
+                for i in d.issues key=i
+                  row gap=8 align-items="center"
+                    image "symbol:alert" color="-exact-system-orange"
+                    text i flex=1 min-width=0 overflow-wrap="break-word"
+            if d.obs.lineage != ""
+              column class=Card gap=8
+                text "Taxonomy" role="heading" aria-level=2 font="-exact-headline" hyphens="auto" overflow-wrap="break-word"
+                text d.obs.lineage testId="detail-lineage" overflow-wrap="break-word"
+            if d.mine and inatLinked
+              column class=Card gap=8 testId="crosspost"
+                text "iNaturalist" role="heading" aria-level=2 font="-exact-headline" hyphens="auto" overflow-wrap="break-word"
+                text (crosspost.status == "synced" ? "Posted to iNaturalist." : (crosspost.status == "pending" ? "Posting to iNaturalist…" : (crosspost.status == "failed" ? `Couldn’t post: ${crosspost.error}` : "Not on iNaturalist yet."))) overflow-wrap="break-word"
+                  color=(crosspost.status == "failed" ? "-exact-system-red" : "-exact-label") testId="crosspost-status"
+                row gap=8 flex-wrap="wrap"
+                  if crosspost.url != ""
+                    button press=openExternal(crosspost.url) testId="crosspost-view"
+                      text "View on iNaturalist"
+                  if crosspost.status == "" or crosspost.status == "failed"
+                    button press=postToInat disabled=crosspostBusy testId="crosspost-post"
+                      text (crosspostBusy ? "Posting…" : (crosspost.status == "failed" ? "Try Posting Again" : "Post to iNaturalist"))
+                if crosspostError != ""
+                  text crosspostError color="-exact-system-red" testId="crosspost-error" overflow-wrap="break-word"
+            // An at:// link is shown, not opened: which app should show it isn't ours to say.
+            for l in d.links.filter(l => not l.url.startsWith("http")) key=l.url
+              text `Also recorded as ${l.url}` font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="break-word" testId="external-record"
+            if d.links.length > 0 or d.mine
+              row gap=8 flex-wrap="wrap"
+                for l in d.links.filter(l => l.url.startsWith("http")) key=l.url
+                  button press=openExternal(l.url) testId=`external-${l.label}`
+                    text `View on ${l.label}`
+                if d.mine
+                  button press=edit testId="edit-observation"
+                    text "Edit Observation"
+                  button commandfor="delete-observation" command="show-modal" destructive=true testId="delete-observation"
+                    text "Delete Observation"
+              if removeError != ""
+                text removeError color="-exact-system-red" testId="delete-error" overflow-wrap="break-word"
+
+// A fact in a card: its label, then its value beside it (under it when the text is large).
+component Fact
+  props
+    label: string
+  slot
+  view
+    row flex=1 min-width=0 gap="2px 12px" flex-wrap="wrap" padding="10px 0" align-items="baseline"
+      text label color="-exact-secondary-label" flex="0 0 6rem" overflow-wrap="break-word"
+      column flex="1 1 10rem" min-width=0
+        children
 
 component IdText
   props
     i: IdRow
+    n: number
     now: number
     offset: number
   view
-    column flex=1 min-width=0 gap=2 padding-top=4 padding-bottom=4
-      text i.scientificName font-style="italic"
+    column flex=1 min-width=0 gap=2 padding-top=4 padding-bottom=4 opacity=(i.superseded ? 0.6 : 1)
+      row gap="2px 8px" flex-wrap="wrap" align-items="baseline"
+        text i.scientificName font-style="italic" text-decoration=(i.superseded ? "line-through" : "none")
+        if i.observer
+          text "Observer’s ID" font="-exact-footnote" color="-exact-system-blue" testId=`ident-${n}-observer`
+        if i.superseded
+          text "Superseded" font="-exact-footnote" color="-exact-secondary-label" testId=`ident-${n}-superseded`
       text `${i.who} · ${capitalized(i.rank)}${i.rank != "" ? " · " : ""}${formatDay(i.at, now, offset, "day")}` font="-exact-footnote" color="-exact-secondary-label"
 
 // A taxon: its picture, names, place in the tree, what it includes, its observations and pictures.
 component TaxonDetail
   props
     t: TaxonPage
+    tree: TreeRow[]
+    toggleTree: action
     now: number
     offset: number
     scrollId: string
@@ -1744,6 +2492,11 @@ component TaxonDetail
     more: action
     openExternal: action
     explore: action
+    commons: CommonsPicture[]
+    commonsAsked: bool
+    commonsBusy: bool
+    commonsFailed: bool
+    showCommons: action
   view
     scroll id=scrollId flex=1 min-height=0 overflow-x="hidden"
       column gap=16 padding=16 width="100%" max-width="75rem" margin="0 auto" box-sizing="border-box"
@@ -1772,12 +2525,14 @@ component TaxonDetail
               if t.wikidataUrl != ""
                 button press=openExternal(t.wikidataUrl) testId="taxon-wikidata"
                   text "View on Wikidata"
-        if t.description != ""
-          column class=Card gap=8
+        if t.descriptions.length > 0
+          column class=Card gap=12
             text "About" role="heading" aria-level=2 font="-exact-headline"
-            text t.description testId="taxon-description"
-            if t.descriptionSource != ""
-              text `Source: ${t.descriptionSource}` font="-exact-footnote" color="-exact-secondary-label"
+            for d, n in t.descriptions key=n
+              column gap=4
+                text d.text testId=`taxon-description-${n}`
+                if d.source != ""
+                  text `Source: ${d.source}` font="-exact-footnote" color="-exact-secondary-label" testId=`taxon-description-source-${n}`
         // Where it sits, and what it includes: two cards side by side when there's room.
         if t.ancestors.length > 0 or t.children.length > 0
           row gap=16 flex-wrap="wrap" align-items="flex-start"
@@ -1792,8 +2547,15 @@ component TaxonDetail
             if t.children.length > 0
               column class=Card padding="12px 16px 4px" flex="1 1 18rem" min-width=0 testId="taxon-children"
                 text (t.descendants > 0 ? `Includes · ${formatNumber(t.descendants, "compact")} taxa` : "Includes") role="heading" aria-level=2 font="-exact-headline"
-                for c, n in t.children.slice(0, 50) key=`${c.kingdom}/${c.name}`
-                  TaxonCardLink(t=c, testId=`child-${n}`)
+                for r, n in tree key=r.key
+                  row gap=4 align-items="center" padding-left=`${r.depth * 20}px`
+                    if r.leaf
+                      view width=32 flex-shrink=0
+                    else
+                      button press=toggleTree(r.key) aria-expanded=r.open flex-shrink=0 width=32 testId=`child-${n}-toggle`
+                        aria-label=(r.open ? `Hide what ${r.t.scientificName} includes` : `Show what ${r.t.scientificName} includes`)
+                        image "symbol:forward-chevron" rotate=(r.open ? "90deg" : "0deg")
+                    TaxonCardLink(t=r.t, testId=`child-${n}`)
         text countOf(t.observationCount, "Observation", "Observations") role="heading" aria-level=2 font="-exact-title3" font-weight=600 testId="taxon-count"
         if t.items.length > 0
           ObservationGrid(items=t.items, now=now, prefix="tobs", showObserver=true)
@@ -1803,9 +2565,41 @@ component TaxonDetail
           row justify-content="center"
             button press=more disabled=busy testId="more-taxon"
               text (busy ? "Loading…" : "Show More")
-        if t.media.length > 0
-          column class=Card gap=8
+        if t.found
+          column class=Card gap=8 testId="taxon-pictures"
             text "Pictures" role="heading" aria-level=2 font="-exact-headline"
-            row gap=8 flex-wrap="wrap"
-              for m in t.media key=m.index
-                image m.url width=96 height=96 object-fit="cover" border-radius=8 aria-label=(m.credit != "" ? m.credit : `Picture of ${t.scientificName}`)
+            if t.media.length > 0
+              row gap=8 flex-wrap="wrap"
+                for m in t.media key=m.index
+                  image m.url width=96 height=96 object-fit="cover" border-radius=8 aria-label=(m.credit != "" ? m.credit : `Picture of ${t.scientificName}`)
+            // Wikimedia Commons' pictures load when asked for: a dozen files from another site.
+            if commonsAsked and commons.length > 0
+              text "From Wikimedia Commons" font="-exact-subheadline" color="-exact-secondary-label"
+              row gap=8 flex-wrap="wrap"
+                for c, n in commons key=c.index
+                  button press=openExternal(c.page) appearance="none" aria-label=(c.credit != "" ? `Picture by ${c.credit}, on Wikimedia Commons` : `Picture of ${t.scientificName}, on Wikimedia Commons`) testId=`commons-${n}`
+                    column width=96 gap=2
+                      image c.url width=96 height=96 object-fit="cover" border-radius=8
+                      if c.credit != ""
+                        text c.credit font="-exact-caption2" color="-exact-secondary-label" overflow-wrap="break-word" testId=`commons-credit-${n}`
+            else
+              if commonsAsked and commonsBusy
+                progress aria-label="Loading pictures" testId="commons-loading"
+              else
+                if commonsAsked
+                  text (commonsFailed ? "Couldn’t reach Wikimedia Commons. Try again later." : "No pictures on Wikimedia Commons.") color="-exact-secondary-label" testId="commons-empty"
+                else
+                  row
+                    button press=showCommons(t.scientificName) testId="commons-show"
+                      text "Show Pictures from Wikimedia Commons"
+              if not commonsAsked and t.media.length == 0
+                text "No pictures here yet." color="-exact-secondary-label"
+        if t.references.length > 0
+          column class=Card padding="12px 16px" gap=8 testId="taxon-references"
+            text (t.referenceCount > t.references.length ? `References · ${t.references.length} of ${t.referenceCount}` : "References") role="heading" aria-level=2 font="-exact-headline"
+            for r in t.references key=r.index
+              if r.url != ""
+                button press=openExternal(r.url) appearance="none" text-align="start" testId=`reference-${r.index}`
+                  text r.citation font="-exact-footnote" color="-exact-link" overflow-wrap="break-word"
+              else
+                text r.citation font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="break-word" testId=`reference-${r.index}`
