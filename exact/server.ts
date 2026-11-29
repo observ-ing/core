@@ -89,13 +89,18 @@ const createdOnes = new Map<string, CreateBody>();
 let lastCreate: CreateBody | null = null;
 // Edits to recorded observations: the request, laid over the record as the
 // appview's ingester would, with a new CID.
-type UpdateBody = CreateBody & { uri: string; retainedBlobCids?: string[]; eventRemarks?: string };
+type UpdateBody = CreateBody & { uri: string; retainedBlobCids?: string[]; photoOrder?: ({ retained: string } | { new: number })[]; eventRemarks?: string };
 const edits = new Map<string, UpdateBody>();
 let lastUpdate: UpdateBody | null = null;
 function edited(d: Detail, r: UpdateBody): Detail {
   const o = d.occurrence as Record<string, unknown> & Detail['occurrence'];
-  const images = ((o.images ?? []) as { url: string }[]).filter((img) => r.retainedBlobCids?.includes(img.url.split('/').at(-1) ?? ''))
-    .concat((r.images ?? []).map((_, i) => ({ url: `/media/blob/${PERSON.did}/bafyedit${i}`, license: r.license })) as never[]);
+  const had = (o.images ?? []) as { url: string }[];
+  // A portrait photo's CID says so, so a test can tell which photo went where.
+  const added = (r.images ?? []).map((img, i) => ({ url: `/media/blob/${PERSON.did}/bafyedit${i}${isPortrait(img.data) ? 'portrait' : ''}`, license: r.license }));
+  // With a `photoOrder` it alone says which photos stay and in what order, as the appview's (#1085).
+  const images = (r.photoOrder
+    ? r.photoOrder.flatMap((e) => ('retained' in e ? had.filter((img) => img.url.split('/').at(-1) === e.retained) : added.slice(e.new, e.new + 1)))
+    : had.filter((img) => r.retainedBlobCids?.includes(img.url.split('/').at(-1) ?? '')).concat(added as never[])) as never[];
   return { ...d, occurrence: { ...o, cid: `bafyedited${edits.size}`, eventDate: r.eventDate, occurrenceRemarks: r.occurrenceRemarks,
     organismQuantity: r.organismQuantity, organismQuantityType: r.organismQuantityType, externalRecords: r.externalRecords ?? [],
     location: { latitude: r.latitude, longitude: r.longitude, uncertaintyMeters: r.coordinateUncertaintyInMeters }, images,
