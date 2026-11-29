@@ -22,6 +22,7 @@ import { isReading, type BatchObservation } from "../../../lib/batchUpload";
 import { MAX_IMAGES } from "../../../lib/imageSelection";
 import { plural } from "../../../lib/utils";
 import { monoStack } from "../../../theme";
+import { InsertionBar } from "../../common/InsertionBar";
 import { SelectionBox } from "../BatchCard";
 import { setPhotoDragImage } from "../photoDragImage";
 import { PhoneStep, StackedAction } from "./PhoneStep";
@@ -198,22 +199,6 @@ export function PhonePhotos({
     if (dragging) act(action, [dragging]);
     endDrag();
   };
-
-  const bar = (side: "left" | "right") => (
-    <Box
-      aria-hidden
-      data-testid="photo-insertion-bar"
-      sx={{
-        position: "absolute",
-        top: 0,
-        bottom: 0,
-        [side]: -6,
-        width: 4,
-        borderRadius: 0.5,
-        bgcolor: "primary.main",
-      }}
-    />
-  );
 
   const footer = dragging ? (
     <>
@@ -425,8 +410,10 @@ export function PhonePhotos({
                   {i + 1}
                 </Typography>
               </ButtonBase>
-              {dragging && insertion === i && bar("left")}
-              {dragging && insertion === photos.length && i === photos.length - 1 && bar("right")}
+              {dragging && insertion === i && <InsertionBar side="left" />}
+              {dragging && insertion === photos.length && i === photos.length - 1 && (
+                <InsertionBar side="right" />
+              )}
             </Box>
           );
         })}

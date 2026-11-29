@@ -58,6 +58,7 @@ import { coverImageSx, cornerPinSx, miniIconSx, thumbnailFrameSx } from "../comm
 import { CenteredSpinner } from "../common/CenteredSpinner";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { ButtonSpinner } from "../common/ButtonSpinner";
+import { InsertionBar } from "../common/InsertionBar";
 import { TaxaAutocomplete } from "../common/TaxaAutocomplete";
 import { TaxonMatchChip } from "../common/TaxonMatchChip";
 import { KingdomSelect } from "../common/KingdomSelect";
@@ -171,21 +172,7 @@ function ImageThumbnail({
           />
         </ButtonBase>
       </Box>
-      {insertionBar && (
-        <Box
-          aria-hidden
-          data-testid="photo-insertion-bar"
-          sx={{
-            position: "absolute",
-            top: 0,
-            bottom: 0,
-            [insertionBar]: -6,
-            width: 4,
-            borderRadius: 0.5,
-            bgcolor: "primary.main",
-          }}
-        />
-      )}
+      {insertionBar && <InsertionBar side={insertionBar} />}
       <IconButton
         size="small"
         onClick={onRemove}

@@ -28,6 +28,7 @@ import {
   rowIconSx,
   thumbnailFrameSx,
 } from "../common/layoutSx";
+import { InsertionBar } from "../common/InsertionBar";
 import { shouldItalicizeTaxonName } from "../common/TaxonLink";
 import {
   describeMissing,
@@ -121,15 +122,6 @@ export function SelectionBox({ checked, size = 24 }: { checked: boolean; size?: 
     >
       {checked && <CheckIcon sx={rowIconSx} />}
     </Box>
-  );
-}
-
-function InsertionBar() {
-  return (
-    <Box
-      aria-hidden
-      sx={{ width: 4, alignSelf: "stretch", borderRadius: 0.5, bgcolor: "primary.main" }}
-    />
   );
 }
 
