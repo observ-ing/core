@@ -250,6 +250,8 @@ shape Suggestion
   fallback: bool
   // A line to show above this row: under a fallback, the species' own heading.
   above: string
+  // The matched taxon's picture, or "".
+  photo: string
 
 shape Created
   ok: bool
@@ -1592,7 +1594,8 @@ component App
                           if sg.above != ""
                             text sg.above font="-exact-footnote" color="-exact-secondary-label" testId="suggestion-species-label"
                           row press=pickTaxon(sg.scientificName, sg.rank, sg.kingdom, (sg.commonName != "" ? `${sg.commonName} · ${sg.scientificName}` : sg.scientificName))
-                            role="button" tabindex=0 flex-wrap="wrap" gap=8 testId=`suggestion-${n}`
+                            role="button" tabindex=0 flex-wrap="wrap" align-items="center" gap=8 testId=`suggestion-${n}`
+                            TaxonThumb(photo=sg.photo)
                             text (sg.commonName != "" ? `${sg.commonName} · ${sg.scientificName}` : sg.scientificName) color="-exact-link" flex=1 min-width=0 testId=`suggestion-name-${n}`
                             text (sg.fallback ? `${capitalized(sg.rank)} · ${sg.confidence}% likely` : sg.inRange ? `${sg.confidence}%` : `${sg.confidence}% · out of range`) color="-exact-secondary-label" testId=`suggestion-score-${n}`
                         row
@@ -1600,7 +1603,8 @@ component App
                             flex=1 min-width=0 testId="new-taxon-search"
                         for t, n in newFound key=`${t.kingdom}/${t.name}`
                           row press=pickTaxon(t.scientificName, t.rank, t.kingdom, (t.commonName != "" ? `${t.commonName} · ${t.scientificName}` : t.scientificName))
-                            role="button" tabindex=0 flex-wrap="wrap" gap="2px 8px" testId=`new-found-${n}`
+                            role="button" tabindex=0 flex-wrap="wrap" align-items="center" gap="2px 8px" testId=`new-found-${n}`
+                            TaxonThumb(photo=t.photo)
                             text (t.commonName != "" ? `${t.commonName} · ${t.scientificName}` : t.scientificName) color="-exact-link" flex=1 min-width=0
                             if t.synonym != ""
                               text `syn. ${t.synonym}` font="-exact-footnote" color="-exact-secondary-label"
@@ -1715,6 +1719,7 @@ component App
                             if sg.above != ""
                               text sg.above font="-exact-footnote" color="-exact-secondary-label" testId="identify-species-label"
                             button press=pickId(sg.scientificName, sg.rank, sg.kingdom) disabled=pending(identified) testId=`identify-suggestion-${n}`
+                              TaxonThumb(photo=sg.photo)
                               text (sg.commonName != "" ? `${sg.commonName} · ${sg.scientificName}` : sg.scientificName) flex=1 min-width=0 testId=`identify-suggestion-name-${n}`
                               text (sg.fallback ? `${capitalized(sg.rank)} · ${sg.confidence}% likely` : sg.inRange ? `${sg.confidence}%` : `${sg.confidence}% · out of range`) color="-exact-secondary-label" testId=`identify-suggestion-score-${n}`
                           if idSuggestions.length == 0
@@ -1725,6 +1730,7 @@ component App
                     section
                       for t, n in idFound key=`${t.kingdom}/${t.name}`
                         button press=pickId(t.scientificName, t.rank, t.kingdom) disabled=pending(identified) testId=`identify-${n}`
+                          TaxonThumb(photo=t.photo)
                           text (t.commonName != "" ? `${t.commonName} · ${t.scientificName}` : t.scientificName) flex=1 min-width=0
                           if t.synonym != ""
                             text `syn. ${t.synonym}` font="-exact-footnote" color="-exact-secondary-label"
@@ -2206,6 +2212,14 @@ component TaxonCardLink
         text taxonTitle(t.commonName, t.scientificName) testId=`${testId}-name`
         text (t.commonName != "" ? `${capitalized(t.rank)} · ${t.scientificName}` : capitalized(t.rank)) font="-exact-footnote" color="-exact-secondary-label"
 
+// A taxon's picture beside its name in a list, as the website's search rows show it; nothing when it has none.
+component TaxonThumb
+  props
+    photo: string
+  view
+    if photo != ""
+      image photo alt="" width=40 height=40 flex-shrink=0 object-fit="cover" border-radius=6 background-color="-exact-secondary-fill"
+
 component TaxonLinkRow
   props
     t: TaxonRow
@@ -2213,8 +2227,7 @@ component TaxonLinkRow
   view
     link href=path("taxon", t.kingdom, t.name) testId=testId
       row gap=12 align-items="center" flex=1 min-width=0
-        if t.photo != ""
-          image t.photo width=40 height=40 object-fit="cover" border-radius=6 aria-label=t.scientificName
+        TaxonThumb(photo=t.photo)
         column flex=1 min-width=0 gap=2
           text taxonTitle(t.commonName, t.scientificName) testId=`${testId}-name`
           text (t.commonName != "" ? `${capitalized(t.rank)} · ${t.scientificName}` : capitalized(t.rank)) font="-exact-footnote" color="-exact-secondary-label"

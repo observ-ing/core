@@ -295,7 +295,7 @@ const fixtures: Record<string, (req: Request & { params: Record<string, string> 
     return Response.json({ modelVersion: 'fixture', inferenceTimeMs: 1, suggestions: [
       { scientificName: 'Notophthalmus viridescens', commonName: 'Eastern Newt', confidence: 0.91, kingdom: 'Animalia', inRange: false,
         taxonMatch: { id: 'Animalia/Notophthalmus viridescens', scientificName: 'Notophthalmus viridescens', commonName: 'Eastern Newt',
-          rank: 'species', kingdom: 'Animalia', source: 'gbif' } },
+          rank: 'species', kingdom: 'Animalia', source: 'gbif', photoUrl: 'http://127.0.0.1:8787/media/thumb/did:plc:fixture/bafynewt' } },
       { scientificName: 'Taricha torosa', commonName: 'California Newt', confidence: 0.06, kingdom: 'Animalia', inRange: true },
     ] }, { headers: CORS });
   },

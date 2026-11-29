@@ -260,6 +260,7 @@ async function suggest(
     inRange: s.inRange ?? true,
     fallback: false,
     above: '',
+    photo: s.taxonMatch?.photoUrl ?? '',
   }));
   const f = live ? null : body.fallback;
   if (!f) return species;
@@ -273,6 +274,7 @@ async function suggest(
     inRange: true,
     fallback: true,
     above: '',
+    photo: f.taxonMatch?.photoUrl ?? '',
   }, ...species.map((s, n) => (n === 0 ? { ...s, above: 'If you can tell which species:' } : s))];
 }
 
