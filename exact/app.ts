@@ -856,9 +856,6 @@ const sources: Sources = {
       more: !!body.cursor && limit < 50,
     };
   },
-  // Whether the app runs in a browser: a wide web window puts the tabs in a bar
-  // along the top, as the website does, and not in a sidebar.
-  hostKind: async () => ({ web: exactHost() === 'web' }),
   unreadCount: async ([did], store) => {
     if (!did) return { count: 0 };
     return get<{ count: number }>('/api/notifications/unread-count', store);
