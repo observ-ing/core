@@ -1096,7 +1096,8 @@ const sources: Sources = {
             longitude: fact.hasPlace ? fact.longitude : hereLng,
             ...((fact.hasPlace ? fact.uncertainty : hereUncertainty) > 0
               ? { coordinateUncertaintyInMeters: Math.round(fact.hasPlace ? fact.uncertainty : hereUncertainty) } : {}),
-            ...(fact.takenAt ? { eventDate: new Date(fact.takenAt).toISOString() } : {}),
+            // The photo's clock in the zone it recorded, else this device's.
+            ...(fact.takenAt ? { eventDate: eventDateOf(fact.takenAt, '', fact.offset) } : {}),
             ...(license ? { license } : {}),
             ...(crosspost ? { crosspostToInaturalist: true } : {}),
             ...(name ? { scientificName: name, ...(rank ? { taxonRank: rank } : {}), ...(kingdom ? { kingdom } : {}) } : {}),

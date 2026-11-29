@@ -810,7 +810,7 @@ test "a batch uploads one observation per placed photo"
   tap "home-batch"
   clock settle
   tap "batch-add"
-  pick "batch-photos" "fixtures/photo-with-exif.jpg"
+  pick "batch-photos" "fixtures/photo-with-offset.jpg"
   clock data
   tap "batch-add"
   pick "batch-photos" "assets/photos/oak.png"
@@ -826,6 +826,13 @@ test "a batch uploads one observation per placed photo"
   clock settle
   expect text "sent-note" == "1 observation uploaded."
   expect tree missing "pending"
+  // Taken at 08:30 at UTC-7 (the photo's OffsetTimeOriginal says so), whatever
+  // this device's zone: shown in the run's UTC.
+  tap "home-new1"
+  clock data
+  clock settle
+  expect text "detail-title" == "Notophthalmus viridescens"
+  expect text "detail-date" == "May 4, 2026 at 3:30 PM"
 
 test "a batch photo no species is confident about offers the broader rank"
   at "/account"
