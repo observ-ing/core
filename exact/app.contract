@@ -223,6 +223,12 @@ shape TaxonPage
   items: Observation[]
   more: bool
 
+// A photo on the edit form: one the observation has (`kept`, its index) or a new one (`kept` -1).
+shape EditPhoto
+  key: string
+  thumb: string
+  kept: number
+
 shape PhotoFact
   path: string
   thumb: string
@@ -427,6 +433,10 @@ fn taxonShows(t: TaxonPage, kingdom: string, name: string, id: string): bool = i
 fn titleOf(o: Observation): string = o.commonName != "" ? o.commonName : (o.scientificName != "" ? o.scientificName : "Unidentified")
 fn taxonTitle(common: string, scientific: string): string = common != "" ? common : scientific
 fn countOf(n: number, one: string, many: string): string = `${formatNumber(n, "decimal")} ${n == 1 ? one : many}`
+// An edit form's photo by its key: `kept:<index>` for one the observation has, else a new photo's path.
+fn editPhotoOf(k: string, photos: Photo[], facts: PhotoFact[]): EditPhoto = k.startsWith("kept:") ? (match first(photos.filter(p => `kept:${p.index}` == k)) { case some(p) => EditPhoto(key=k, thumb=p.thumb, kept=p.index), case none => EditPhoto(key=k, thumb="", kept=-1) }) : EditPhoto(key=k, thumb=(match first(facts.filter(f => f.path == k)) { case some(f) => f.thumb, case none => "" }), kept=-1)
+// The list with its item at `i` swapped with the one after it.
+fn swapNext(xs: string[], i: number): string[] = xs.slice(0, i).concat(xs.slice(i + 1, i + 2)).concat(xs.slice(i, i + 1)).concat(xs.slice(i + 2))
 fn capitalized(s: string): string = s == "" ? "" : `${s.slice(0, 1).toUpperCase()}${s.slice(1)}`
 // A batch photo's chosen species is "path|name|rank|kingdom|label"; its label, or "".
 fn chosenLabel(taxa: string[], path: string): string = match first(taxa.filter(t => t.startsWith(`${path}|`))) { case some(t) => (match t.split("|").at(4) { case some(l) => l, case none => "" }), case none => "" }
@@ -489,7 +499,8 @@ component App
   state newLinks: string[] = []
   state newLinkDraft = ""
   // Editing your own observation reuses the new one's form; these are the photos it keeps, by index.
-  state editKept: number[] = []
+  // The edit form's photos in order: `kept:<index>` for the observation's own, a path for a new one.
+  state editOrder: string[] = []
   // Batch upload: the picked photos and each one's chosen species; a place for those without GPS.
   state batchPhotos: string[] = []
   state batchTaxa: string[] = []
@@ -647,7 +658,7 @@ component App
   derive canSave = newHasPlace and not endBeforeStart and not needsKingdom and not pending(created) and not pending(newFacts)
   derive canUpdate = newHasPlace and not endBeforeStart and not needsKingdom and not pending(updated) and not pending(newFacts)
   derive updateError = match updated { case some(r) => r.error, case none => "" }
-  derive keptPhotos = detail.photos.filter(p => editKept.includes(p.index))
+  derive editPhotos = editOrder.map(k => editPhotoOf(k, detail.photos, newFacts))
   derive newCrosspost = inat.linked and (newCrosspostTouched ? newCrosspostOn : inat.crosspost)
   derive batchCrosspost = inat.linked and (batchCrosspostTouched ? batchCrosspostOn : inat.crosspost)
   derive inatError = pending(inatLinked) ? "" : match inatLinked { case some(r) => r.error, case none => "" }
@@ -1022,6 +1033,8 @@ component App
     showPicker("new-photos")
   action addPhotos(files: Picked[])
     newPhotos = newPhotos.concat(files.map(f => f.path))
+    if top(nav).name == "edit"
+      editOrder = editOrder.concat(files.map(f => f.path))
   action removePhoto(path: string)
     newPhotos = newPhotos.filter(p => p != path)
   action setNewDate(v: string)
@@ -1123,13 +1136,17 @@ component App
     newTaxonTyped = false
     newLinks = detail.links.map(l => l.url)
     newLinkDraft = ""
-    editKept = detail.photos.map(p => p.index)
+    editOrder = detail.photos.map(p => `kept:${p.index}`)
     nav = push(nav, path("edit", detail.did, detail.rkey))
-  action dropKept(index: number)
-    editKept = editKept.filter(i => i != index)
+  action dropEditPhoto(key: string)
+    editOrder = editOrder.filter(k => k != key)
+    newPhotos = newPhotos.filter(p => p != key)
+  // Earlier is the photo before it swapping places with it.
+  action moveEditPhoto(i: number)
+    editOrder = swapNext(editOrder, i)
   action saveEdit
     if canUpdate
-      send updated = updateObservation(detail.uri, editKept, newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown)
+      send updated = updateObservation(detail.uri, editOrder, newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown)
   action afterUpdate
     match updated
       case some(r)
@@ -1516,12 +1533,23 @@ component App
                     section
                       header
                         text "Photos"
-                      if e.name == "edit" and keptPhotos.length > 0
+                      if e.name == "edit" and editPhotos.length > 0
                         row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
-                          for p, n in keptPhotos key=p.index
-                            button press=dropKept(p.index) aria-label=`Remove photo ${n + 1}` appearance="none" testId=`edit-photo-${n}`
-                              image p.thumb width=72 height=72 object-fit="cover" border-radius=8
-                      if newFacts.length > 0
+                          for p, n in editPhotos key=p.key
+                            column gap=4 align-items="center" testId=`edit-photo-item-${n}`
+                              button press=dropEditPhoto(p.key) aria-label=`Remove photo ${n + 1}` appearance="none" testId=`edit-photo-${n}`
+                                if p.thumb != ""
+                                  image p.thumb width=72 height=72 object-fit="cover" border-radius=8
+                                else
+                                  column width=72 height=72 border-radius=8 background-color="-exact-secondary-fill" justify-content="center" align-items="center"
+                                    image "symbol:photo" color="-exact-secondary-label"
+                              if editPhotos.length > 1
+                                row gap=4
+                                  button press=moveEditPhoto(n - 1) disabled=(n == 0) aria-label=`Move photo ${n + 1} earlier` testId=`edit-photo-earlier-${n}`
+                                    image "symbol:back"
+                                  button press=moveEditPhoto(n) disabled=(n == editPhotos.length - 1) aria-label=`Move photo ${n + 1} later` testId=`edit-photo-later-${n}`
+                                    image "symbol:forward-chevron"
+                      if e.name != "edit" and newFacts.length > 0
                         row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
                           for f, n in newFacts key=f.path
                             button press=removePhoto(f.path) aria-label=`Remove photo ${n + 1}` appearance="none" testId=`new-photo-${n}`
@@ -1532,10 +1560,10 @@ component App
                                   image "symbol:photo" color="-exact-secondary-label"
                       row
                         button press=choosePhotos testId="new-add-photos"
-                          text (newPhotos.length > 0 or (e.name == "edit" and keptPhotos.length > 0) ? "Add More Photos" : "Add Photos")
+                          text (newPhotos.length > 0 or (e.name == "edit" and editPhotos.length > 0) ? "Add More Photos" : "Add Photos")
                         input type="file" accept="image/*" multiple=true id="new-photos" testId="new-photos" display="none" change=addPhotos
                       footer
-                        text (pending(newFacts) ? "Reading your photos…" : (newPhotos.length > 0 or (e.name == "edit" and keptPhotos.length > 0) ? "Tap a photo to remove it." : (e.name == "edit" ? "" : "The first photo’s date and place fill in below."))) testId="new-photos-note"
+                        text (pending(newFacts) ? "Reading your photos…" : (newPhotos.length > 0 or (e.name == "edit" and editPhotos.length > 0) ? "Tap a photo to remove it." : (e.name == "edit" ? "" : "The first photo’s date and place fill in below."))) testId="new-photos-note"
                     section
                       header
                         text "Species"

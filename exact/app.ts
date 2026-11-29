@@ -8,6 +8,7 @@ import type { TaxaResult } from './bindings/TaxaResult.ts';
 import type { TaxonDetailWithCount } from './bindings/TaxonDetailWithCount.ts';
 import type { CreateOccurrenceRequest } from './bindings/CreateOccurrenceRequest.ts';
 import type { UpdateOccurrenceRequest } from './bindings/UpdateOccurrenceRequest.ts';
+import type { PhotoOrderEntry } from './bindings/PhotoOrderEntry.ts';
 import type { SpeciesSuggestion } from './bindings/SpeciesSuggestion.ts';
 import type { RankFallback } from './bindings/RankFallback.ts';
 import { readExif } from './exif.ts';
@@ -962,7 +963,7 @@ const sources: Sources = {
   // doesn't (event remarks) is sent back as the record has it,
   // since the appview clears what an edit omits.
   updateObservation: async (
-    [uri, keptPhotos, paths, scientificName, rank, kingdom, eventDate, endDate, zone, latitude, longitude, uncertainty, quantity, quantityType, links, notes, license], store, storage,
+    [uri, order, paths, scientificName, rank, kingdom, eventDate, endDate, zone, latitude, longitude, uncertainty, quantity, quantityType, links, notes, license], store, storage,
   ) => {
     const fail = (error: string) => ({ ok: false, error });
     if (!kept(store)) return fail('Sign in first.');
@@ -977,8 +978,12 @@ const sources: Sources = {
         const bytes = await shrunk(await asJpeg(p, store, storage), 'upload', 4000, limit, storage);
         images.push({ data: toBase64(bytes), mimeType: 'image/jpeg' });
       }
-      // A photo's URL ends in its blob CID.
-      const retainedBlobCids = o.images.filter((_, i) => keptPhotos.includes(i)).map((img) => img.url.split('/').at(-1) ?? '');
+      // The form's order: `kept:<index>` for a photo the record has, else a new
+      // photo's path. A photo's URL ends in its blob CID.
+      const cid = (i: number) => o.images[i]?.url.split('/').at(-1) ?? '';
+      const photoOrder: PhotoOrderEntry[] = order.map((k) =>
+        k.startsWith('kept:') ? { retained: cid(Number(k.slice(5))) } : { new: paths.indexOf(k) });
+      const retainedBlobCids = photoOrder.flatMap((e) => ('retained' in e ? [e.retained] : []));
       // Unchanged in the form, the date keeps what the record says (a date with
       // no time, an interval's exact ends); changed, it's what the form says.
       const unchanged = eventDate === formDateTime(o.eventDate) && endDate === eventRange(o.eventDate).endDay && !zone;
@@ -1000,6 +1005,7 @@ const sources: Sources = {
         ...(o.eventRemarks ? { eventRemarks: o.eventRemarks } : {}),
         ...(notes.trim() ? { occurrenceRemarks: notes.trim() } : {}),
         retainedBlobCids,
+        photoOrder,
         ...(images.length > 0 ? { images, ...(license ? { license } : {}) } : {}),
         ...(renamed ? { scientificName, ...(rank ? { taxonRank: rank } : {}), ...(kingdom ? { kingdom } : {}) } : {}),
       };

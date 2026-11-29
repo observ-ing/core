@@ -587,6 +587,39 @@ test "your own observation can be edited"
   expect text "detail-quantity" == "2 (individuals)"
   expect tree has "external-BugGuide"
 
+test "an edit's photos can be put in a new order"
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  tap "tab-explore"
+  clock data
+  tap "obs-3mzvx3lfxlr22"
+  clock data
+  clock settle
+  tap "edit-observation"
+  clock settle
+  tap "new-add-photos"
+  pick "new-photos" "fixtures/photo-with-exif.jpg"
+  clock data
+  tap "new-add-photos"
+  pick "new-photos" "fixtures/oak-portrait.jpg"
+  clock data
+  expect tree has "edit-photo-1"
+  expect disabled "edit-photo-earlier-0"
+  expect disabled "edit-photo-later-1"
+  // The oak goes first, so it's the observation's first photo.
+  tap "edit-photo-earlier-1"
+  tap "edit-save"
+  clock data
+  clock settle
+  expect text "toast" == "Changes saved."
+  expect state detail.photos.0.thumb == "http://127.0.0.1:8787/media/thumb/did:plc:fixturenaturalist/bafyedit1portrait"
+  expect state detail.photos.1.thumb == "http://127.0.0.1:8787/media/thumb/did:plc:fixturenaturalist/bafyedit0"
+
 test "the theme can be set, and it's kept"
   at "/account"
   epoch "2026-11-09T23:00:00Z"
