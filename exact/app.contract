@@ -2206,7 +2206,7 @@ component TaxonThumb
     photo: string
   view
     if photo != ""
-      image photo alt="" width=40 height=40 flex-shrink=0 object-fit="cover" border-radius=6 background-color="-exact-secondary-fill"
+      image photo alt="" width="2.5rem" height="2.5rem" flex-shrink=0 object-fit="cover" border-radius=6 background-color="-exact-secondary-fill"
 
 component TaxonLinkRow
   props
