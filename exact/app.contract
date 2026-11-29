@@ -325,6 +325,12 @@ shape NotesPage
 shape Count
   count: number
 
+shape Host
+  web: bool
+
+shape Viewport
+  width: number
+
 shape Prefs
   license: string
 
@@ -529,6 +535,10 @@ component App
   mutation signedIn as shape Reply refreshes account, feed, detail, person, taxonPage then afterSignIn
   mutation signedOut as shape Reply refreshes account, feed, detail, person, taxonPage
   resource notes = loadNotifications(account.did, notePages) as shape NotesPage else empty()
+  resource host = hostKind() as shape Host else empty()
+  resource viewport = exactViewport() as shape Viewport
+  // A wide web window: the tabs are a bar along the top, as on the website.
+  derive topBar = host.web and viewport.width >= 900
   resource unread = unreadCount(account.did) as shape Count else empty()
   resource prefs = loadPreferences(account.did) as shape Prefs else empty()
   resource idFound = searchTaxa(idQuery) as shape TaxonRow[] else empty()
@@ -1982,17 +1992,19 @@ component App
           text "Delete"
         button commandfor="delete-observation" command="close"
           text "Cancel"
-      row role="tablist"
-        button role="tab" aria-controls="panel-explore" aria-selected=(nav.tab == "explore") press=pick("explore") testId="tab-explore" flex=1
+      // Sticky keeps a wide web window from turning the bar into a sidebar; first, it sits at the top.
+      row role="tablist" order=(topBar ? -1 : 0) position=(topBar ? "sticky" : "relative") gap=(topBar ? 4 : 0)
+        padding=(topBar ? "8px 16px" : 0) border-bottom=(topBar ? "1px solid -exact-separator" : "none")
+        button role="tab" aria-controls="panel-explore" aria-selected=(nav.tab == "explore") press=pick("explore") testId="tab-explore" flex=(topBar ? "none" : 1) flex-direction=(topBar ? "row" : "column") gap=(topBar ? 8 : 0)
           image "symbol:feeds"
           text "Explore"
-        button role="tab" aria-controls="panel-home" aria-selected=(nav.tab == "home") press=pick("home") testId="tab-home" flex=1
+        button role="tab" aria-controls="panel-home" aria-selected=(nav.tab == "home") press=pick("home") testId="tab-home" flex=(topBar ? "none" : 1) flex-direction=(topBar ? "row" : "column") gap=(topBar ? 8 : 0)
           image "symbol:home"
           text "Home"
-        button role="tab" aria-controls="panel-notifications" aria-selected=(nav.tab == "notifications") press=pick("notifications") testId="tab-notifications" flex=1
+        button role="tab" aria-controls="panel-notifications" aria-selected=(nav.tab == "notifications") press=pick("notifications") testId="tab-notifications" flex=(topBar ? "none" : 1) flex-direction=(topBar ? "row" : "column") gap=(topBar ? 8 : 0)
           image "symbol:notifications"
           text (unread.count > 0 ? `Notifications (${unread.count})` : "Notifications")
-        button role="tab" aria-controls="panel-account" aria-selected=(nav.tab == "account") press=pick("account") testId="tab-account" flex=1
+        button role="tab" aria-controls="panel-account" aria-selected=(nav.tab == "account") press=pick("account") testId="tab-account" flex=(topBar ? "none" : 1) flex-direction=(topBar ? "row" : "column") gap=(topBar ? 8 : 0) margin-left=(topBar ? "auto" : 0)
           image "symbol:person"
           text (account.signedIn ? "You" : "Sign In")
       if toast != ""
