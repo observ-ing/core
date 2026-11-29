@@ -28,6 +28,7 @@ use crate::routes;
     ),
     paths(
         routes::health::health,
+        routes::csp_report::csp_report,
         routes::oauth::login,
         routes::oauth::app_login,
         routes::oauth::app_token,

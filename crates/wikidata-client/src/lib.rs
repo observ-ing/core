@@ -249,21 +249,31 @@ fn is_property_id(p: &str) -> bool {
 
 /// Convert a Wikimedia Commons `Special:FilePath` URL to a thumbnail URL.
 ///
+/// Wikidata's P18 values are `http://` URLs; they're upgraded to `https://`
+/// so the frontend never loads a mixed-content image (which its CSP's
+/// `img-src https:` would block).
+///
 /// ```
 /// use wikidata_client::to_thumbnail_url;
 ///
 /// let url = "http://commons.wikimedia.org/wiki/Special:FilePath/Quercus_robur.jpg";
-/// assert_eq!(to_thumbnail_url(url, 200), format!("{}?width=200", url));
+/// assert_eq!(
+///     to_thumbnail_url(url, 200),
+///     "https://commons.wikimedia.org/wiki/Special:FilePath/Quercus_robur.jpg?width=200"
+/// );
 ///
 /// let other = "https://example.com/image.jpg";
 /// assert_eq!(to_thumbnail_url(other, 200), other);
 /// ```
 pub fn to_thumbnail_url(file_url: &str, width: u32) -> String {
-    if file_url.contains("Special:FilePath/") {
-        format!("{file_url}?width={width}")
-    } else {
-        file_url.to_string()
+    if !file_url.contains("Special:FilePath/") {
+        return file_url.to_string();
     }
+    let file_url = match file_url.strip_prefix("http://commons.wikimedia.org/") {
+        Some(rest) => format!("https://commons.wikimedia.org/{rest}"),
+        None => file_url.to_string(),
+    };
+    format!("{file_url}?width={width}")
 }
 
 #[cfg(test)]
@@ -275,7 +285,7 @@ mod tests {
         let url = "http://commons.wikimedia.org/wiki/Special:FilePath/Quercus_robur.jpg";
         assert_eq!(
             to_thumbnail_url(url, 100),
-            "http://commons.wikimedia.org/wiki/Special:FilePath/Quercus_robur.jpg?width=100"
+            "https://commons.wikimedia.org/wiki/Special:FilePath/Quercus_robur.jpg?width=100"
         );
     }
 
@@ -290,7 +300,7 @@ mod tests {
         let url = "http://commons.wikimedia.org/wiki/Special:FilePath/Example.png";
         assert_eq!(
             to_thumbnail_url(url, 300),
-            "http://commons.wikimedia.org/wiki/Special:FilePath/Example.png?width=300"
+            "https://commons.wikimedia.org/wiki/Special:FilePath/Example.png?width=300"
         );
     }
 
