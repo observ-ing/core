@@ -2425,8 +2425,8 @@ component ObservationDetail
                 if canAgree
                   button press=agree disabled=agreeBusy testId="agree-id"
                     text (agreeBusy ? "Agreeing…" : "Agree")
-                button press=openIdentify white-space="normal" max-width="100%" testId="suggest-id"
-                  text (signedIn ? "Suggest an Identification" : "Sign In to Suggest an Identification")
+                button press=openIdentify testId="suggest-id"
+                  text (signedIn ? "Suggest an ID" : "Sign In to Suggest an ID")
                 if d.identifications.filter(i => i.mine).length > 0
                   button commandfor="withdraw" command="show-modal" destructive=true testId="withdraw-id"
                     text "Withdraw Yours"
