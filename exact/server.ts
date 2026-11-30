@@ -366,6 +366,8 @@ const fixtures: Record<string, (req: Request & { params: Record<string, string> 
   },
   '/api/*': (req) => {
     const key = fixtureKey(new URL(req.url));
+    // A taxon search nothing was recorded for finds nothing, as the appview's does.
+    if (!(key in RECORDED) && key.startsWith('/api/taxa/search?')) return Response.json({ results: [] }, { headers: CORS });
     if (!(key in RECORDED)) {
       console.error(`server.ts: no fixture for ${key}; add it to record.ts`);
       return Response.json({ error: `No fixture for ${key}` }, { status: 404, headers: CORS });

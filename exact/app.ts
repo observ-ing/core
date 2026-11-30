@@ -1255,10 +1255,10 @@ const sources: Sources = {
       columns,
       rows: months.map((m) => ({
         month: monthName(m.month),
-        cells: columns.map((c) => format(cost(m, c))),
+        cells: columns.map((c) => ({ column: c, value: format(cost(m, c)) })),
         total: format(sum(m.items.map((i) => i.cost))),
       })),
-      totals: columns.map((c) => format(sum(months.map((m) => cost(m, c))))),
+      totals: columns.map((c) => ({ column: c, value: format(sum(months.map((m) => cost(m, c)))) })),
       total: format(sum(months.flatMap((m) => m.items.map((i) => i.cost)))),
       categories: costs.categories,
     };
