@@ -24,8 +24,9 @@ against the same appview.
   to the API reference, Storybook and the source.
 - **Signed in**: like and unlike, comment, suggest an identification from a
   taxon search or agree with the one shown (and withdraw your own), delete
-  your own observation after a confirmation, a Notifications tab (unread
-  marks, mark all read), and the default license for new observations. Signed
+  your own observation after a confirmation, notifications in a popover from
+  the bell in Explore's and Home's bars (unread marks, mark all read), and the
+  default license for new observations. Signed
   out, each of these opens Account. In tests `server.ts` keeps the fake
   person's writes in memory and lets them own one recorded observation
   (`OWN`) so deleting can be tested.

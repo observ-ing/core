@@ -509,7 +509,9 @@ test "notifications open their observation and can all be marked read"
   tap "sign-in"
   authorize
   clock data
-  tap "tab-notifications"
+  tap "tab-explore"
+  clock data
+  tap "open-notifications"
   clock data
   expect text "note-text-2" == "Another Naturalist commented on your observation"
   expect tree has "unread-2"
