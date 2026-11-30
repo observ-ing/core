@@ -2,9 +2,9 @@
 # Check out the Exact this app builds against (EXACT_REV), apply the fixes that
 # haven't landed upstream yet (deploy/exact-patches), install what a web build
 # needs, and point the app's generated files and packages at that checkout.
-#   [EXACT=<checkout, default ~/src/exact>] exact/deploy/setup-exact.sh [android|ios]
+#   [EXACT=<checkout, default ~/src/exact>] exact/deploy/setup-exact.sh [android|ios|macos]
 # With `android` or `ios`, also add the Rust target and Hermes bundle that
-# platform's build links (`ios`: the simulator). The Android SDK, NDK and JDK,
+# platform's build links (`ios`: the simulator; `macos`: Apple silicon). The Android SDK, NDK and JDK,
 # and Xcode, are the caller's (see the exact-android and exact-ios CI jobs).
 # CI runs it before every build. Locally it moves your checkout to EXACT_REV.
 set -eu
@@ -29,6 +29,7 @@ bun "$EXACT/scripts/exact.mjs" setup --platform web
 case "$platform" in
   android) triple=aarch64-linux-android ;;
   ios) triple=aarch64-apple-ios-sim ;;
+  macos) triple=aarch64-apple-darwin ;;
   web) triple= ;;
   *) echo "setup-exact.sh: unknown platform $platform" >&2; exit 2 ;;
 esac

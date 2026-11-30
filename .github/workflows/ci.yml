@@ -385,7 +385,7 @@ jobs:
             ~/.cache/exact
             exact/target
           key: exact-macos-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
-      - run: exact/deploy/setup-exact.sh
+      - run: exact/deploy/setup-exact.sh macos
       - run: bun "$HOME/src/exact/scripts/exact.mjs" setup --check --platform macos
       - name: Build release Mac app
         working-directory: exact
