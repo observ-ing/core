@@ -1773,7 +1773,7 @@ component App
                             text (pending(notes) ? "Loading…" : "Show More")
 
               if e.name == "docs"
-                column navigationKey=`${e.id}` navigationScroll="docs-list" position="absolute" inset=0
+                column navigationKey=`${e.id}` navigationScroll="docs-list" navigationSplit="none" position="absolute" inset=0
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Docs" role="heading" aria-level=1 flex=1
                   list id="docs-list" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
@@ -1928,7 +1928,7 @@ component App
                             button press=openExternal(downloads.mac) testId="download-mac"
                               text "Download for Mac"
               if e.name == "account"
-                column navigationKey=`${e.id}` navigationScroll="account-list" position="absolute" inset=0
+                column navigationKey=`${e.id}` navigationScroll="account-list" navigationSplit="none" position="absolute" inset=0
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Account" role="heading" aria-level=1 flex=1
                   list id="account-list" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
