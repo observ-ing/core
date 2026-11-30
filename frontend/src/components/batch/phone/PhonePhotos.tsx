@@ -25,7 +25,7 @@ import { monoStack } from "../../../theme";
 import { InsertionBar } from "../../common/InsertionBar";
 import { SelectionBox } from "../BatchCard";
 import { setPhotoDragImage } from "../photoDragImage";
-import { PhoneStep, StackedAction } from "./PhoneStep";
+import { PhoneStep, StackedAction, StackedActions } from "./PhoneStep";
 
 /** What the bar confirming a split or a removal says, until it is dismissed. */
 export interface PhotoNotice {
@@ -290,7 +290,7 @@ export function PhonePhotos({
       <Typography variant="body2" sx={{ fontWeight: 600 }}>
         {plural(picked.length, "photo")} selected
       </Typography>
-      <Box sx={{ display: "flex", gap: 0.5, mx: -1 }}>
+      <StackedActions>
         <StackedAction
           startIcon={<ArrowBackIcon />}
           disabled={!moving || movingIndex === 0}
@@ -320,7 +320,7 @@ export function PhonePhotos({
         >
           Remove
         </StackedAction>
-      </Box>
+      </StackedActions>
     </>
   ) : undefined;
 
