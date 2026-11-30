@@ -285,6 +285,55 @@ jobs:
         env:
           TZ: UTC
 
+  # Exact's checker: every screen the tests reach, light and dark, at a phone's
+  # and a desktop's width and at the largest text size, for accessibility and
+  # layout problems. Reported, not yet gating: once the app is clean, run it with
+  # --strict (exit 1 on any problem) and drop continue-on-error.
+  exact-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/src/exact
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/hermes-lean-sys
+            ~/.cache/exact
+            ~/.cache/ms-playwright
+            exact/target
+          key: exact-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
+      - run: exact/deploy/setup-exact.sh
+      - id: verify
+        run: bun exact.mjs verify web 2>&1 | tee verify.log
+        working-directory: exact
+        continue-on-error: true
+        env:
+          TZ: UTC
+      - name: Summarize
+        if: always()
+        working-directory: exact
+        run: |
+          {
+            echo '### Exact verify'
+            echo
+            grep -E '^verify: ' verify.log | sed -E 's/; contract verify.*//' || echo 'verify did not report (see the log)'
+            echo
+            echo 'Every finding is in the `exact-verify` artifact (`web-findings.txt`), with the screenshots it checked.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-verify
+          path: |
+            exact/.exact/verify
+            exact/verify.log
+          retention-days: 14
+
   exact-android:
     runs-on: ubuntu-latest
     steps:
