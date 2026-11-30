@@ -34,7 +34,15 @@ export function BottomBar({ children }: BottomBarProps) {
   );
 }
 
-/** A bar action with its icon above its label, so four fit across a phone. */
+/**
+ * The row of `StackedAction`s across a bottom bar. Bleeds into the bar's side
+ * padding so four actions get the full width of the phone.
+ */
+export function StackedActions({ children }: { children: ReactNode }) {
+  return <Box sx={{ display: "flex", gap: 0.5, mx: -1 }}>{children}</Box>;
+}
+
+/** A bar action with its icon above its label, so four fit across a phone. Lay them out in `StackedActions`. */
 export function StackedAction({ startIcon, children, sx, ...props }: ButtonProps) {
   return (
     <Button

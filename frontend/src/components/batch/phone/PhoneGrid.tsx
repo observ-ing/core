@@ -48,7 +48,7 @@ import {
 } from "../../../lib/batchUpload";
 import { plural } from "../../../lib/utils";
 import { SelectionBox, formatBatchDate } from "../BatchCard";
-import { BottomBar, StackedAction } from "./PhoneStep";
+import { BottomBar, StackedAction, StackedActions } from "./PhoneStep";
 import { ConvertingStatus } from "../ConvertingStatus";
 import { StatusLine } from "../StatusLine";
 
@@ -347,7 +347,7 @@ export function PhoneGrid({
 
       {selecting ? (
         <BottomBar>
-          <Box sx={{ display: "flex", gap: 0.5, mx: -1 }}>
+          <StackedActions>
             <StackedAction startIcon={<EditIcon />} onClick={onEditSelected}>
               Edit
             </StackedAction>
@@ -374,7 +374,7 @@ export function PhoneGrid({
             >
               Remove
             </StackedAction>
-          </Box>
+          </StackedActions>
         </BottomBar>
       ) : (
         <BottomBar>
