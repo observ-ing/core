@@ -84,6 +84,9 @@ test "a kingdom filter narrows the feed"
   tap "clear-filters"
   clock data
   expect text "obs-title-3mzucjhpluy22" == "Common Loon"
+  // Close the filters, so verify checks this screen as Explore opens: a row cut by the window's edge reads as a tiny tap area.
+  tap "toggle-filters"
+  clock settle
 
 test "the observer's profile shows their counts and observations"
   epoch "2026-11-09T23:00:00Z"
@@ -135,6 +138,9 @@ test "a species page shows its classification and can filter Explore"
   tap "clear-filters"
   clock data
   expect text "obs-title-3mzucjhpluy22" == "Common Loon"
+  // Close the filters, so verify checks this screen as Explore opens: a row cut by the window's edge reads as a tiny tap area.
+  tap "toggle-filters"
+  clock settle
 
 test "Explore shows a table of records, kept across launches"
   epoch "2026-11-09T23:00:00Z"
@@ -360,6 +366,9 @@ test "a comment is posted and the field clears"
   expect text "toast" == "Comment posted."
   clock +3000
   expect tree missing "toast"
+  // Back to the top, so verify doesn't find the map's zoom buttons half under the tab bar.
+  scroll "detail-photo"
+  clock settle
 
 test "an identification is suggested from search, then withdrawn"
   at "/account"

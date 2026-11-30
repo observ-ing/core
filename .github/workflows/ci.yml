@@ -287,8 +287,9 @@ jobs:
 
   # Exact's checker: every screen the tests reach, light and dark, at a phone's
   # and a desktop's width and at the largest text size, for accessibility and
-  # layout problems. Reported, not yet gating: once the app is clean, run it with
-  # --strict (exit 1 on any problem) and drop continue-on-error.
+  # layout problems. --strict fails the job on any problem it counts. A control a
+  # test leaves half past the window's edge counts as a tiny tap area (reported
+  # upstream): end that test where nothing is cut by the edge.
   exact-verify:
     runs-on: ubuntu-latest
     steps:
@@ -309,9 +310,8 @@ jobs:
           key: exact-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
       - run: exact/deploy/setup-exact.sh
       - id: verify
-        run: bun exact.mjs verify web 2>&1 | tee verify.log
+        run: bun exact.mjs verify web --strict 2>&1 | tee verify.log
         working-directory: exact
-        continue-on-error: true
         env:
           TZ: UTC
       - name: Summarize
@@ -321,7 +321,7 @@ jobs:
           {
             echo '### Exact verify'
             echo
-            grep -E '^verify: ' verify.log | sed -E 's/; contract verify.*//' || echo 'verify did not report (see the log)'
+            grep -oE 'verify: (clean|[0-9]+ problems \([^)]*\))' verify.log | head -1 || echo 'verify did not report (see the log)'
             echo
             echo 'Every finding is in the `exact-verify` artifact (`web-findings.txt`), with the screenshots it checked.'
           } >> "$GITHUB_STEP_SUMMARY"
