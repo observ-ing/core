@@ -379,9 +379,14 @@ shape Lexicon
   defs: LexDef[]
 
 // The monthly hosting costs, formatted: a row a month, newest first, a column a category.
+// A month's (or the total's) cost in one column of the table.
+shape CostCell
+  column: string
+  value: string
+
 shape CostRow
   month: string
-  cells: string[]
+  cells: CostCell[]
   total: string
 
 shape CostCategory
@@ -392,7 +397,7 @@ shape Costs
   notes: string
   columns: string[]
   rows: CostRow[]
-  totals: string[]
+  totals: CostCell[]
   total: string
   categories: CostCategory[]
 
@@ -1163,6 +1168,8 @@ component App
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app"
       width="100%" height="100%" display="flex" flex-direction="column" accent-color="brand.accent"
+      // A word too long for its line (a long name at the largest text size) wraps inside, as CSS's overflow-wrap does.
+      overflow-wrap="break-word"
       if offline
         row role="status" gap=8 align-items="center" flex-wrap="wrap" padding="8px 16px" background-color="-exact-secondary-background" testId="offline-banner"
           image "symbol:alert" color="-exact-system-orange"
@@ -1834,18 +1841,18 @@ component App
                                 tr
                                   th scope="row" text-align="start" font-weight=400 border-top="1px solid -exact-separator" padding="6px 8px"
                                     text r.month testId=`cost-month-${n}`
-                                  for v, i in r.cells key=i
+                                  for v in r.cells key=v.column
                                     td text-align="end" border-top="1px solid -exact-separator" padding="6px 8px"
-                                      text v
+                                      text v.value
                                   td text-align="end" font-weight=600 border-top="1px solid -exact-separator" padding="6px 8px"
                                     text r.total testId=`cost-total-${n}`
                             tfoot
                               tr
                                 th scope="row" text-align="start" border-top="1px solid -exact-separator" padding="6px 8px"
                                   text "Total"
-                                for v, i in costs.totals key=i
+                                for v in costs.totals key=v.column
                                   td text-align="end" font-weight=600 border-top="1px solid -exact-separator" padding="6px 8px"
-                                    text v
+                                    text v.value
                                 td text-align="end" font-weight=600 border-top="1px solid -exact-separator" padding="6px 8px"
                                   text costs.total testId="cost-grand-total"
                       column gap=10
@@ -1858,10 +1865,11 @@ component App
                 column navigationKey=`${e.id}` navigationScroll="status-list" position="absolute" inset=0
                   header display="flex" align-items="center" padding="8px 16px"
                     text "Status" role="heading" aria-level=1 flex=1
-                  text "Which parts of observ.ing are running right now. To save money, most services scale down to nothing when no one is using them (asleep) and start back up on the next request."
-                    padding="4px 20px 0" font="-exact-footnote" color="-exact-secondary-label"
                   list id="status-list" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
                     section
+                      // In the list, so it scrolls with the rows.
+                      header
+                        text "Which parts of observ.ing are running right now. To save money, most services scale down to nothing when no one is using them (asleep) and start back up on the next request." font="-exact-footnote" font-weight=400 color="-exact-secondary-label"
                       if services.services.length == 0
                         row gap=8 flex-wrap="wrap" align-items="center"
                           text (servicesError != "" ? servicesError : "Checking…") flex=1 color="-exact-secondary-label" testId="status-note"
@@ -1869,8 +1877,9 @@ component App
                             button press=reloadServices testId="status-retry"
                               text "Try Again"
                       for s in services.services key=s.id
-                        row gap=12 align-items="flex-start" testId=`service-${s.id}`
-                          column flex=1 min-width=0 gap=2
+                        // At a large text size the state goes under the name instead of squeezing it.
+                        row gap=12 align-items="flex-start" flex-wrap="wrap" testId=`service-${s.id}`
+                          column flex="1 1 12rem" min-width=0 gap=2
                             text s.name
                             text s.description font="-exact-footnote" color="-exact-secondary-label"
                           column align-items="flex-end" gap=2 flex-shrink=0
@@ -2164,9 +2173,9 @@ component ObservationCard
       column gap=2 min-width=0
         // A name with no common name is the scientific one, italic as observ.ing sets it.
         text titleOf(o) font="-exact-headline" font-style=(o.commonName == "" and o.scientificName != "" ? "italic" : "normal")
-          line-clamp=1 testId=`${prefix}-title-${o.rkey}`
+          line-clamp=2 testId=`${prefix}-title-${o.rkey}`
         if o.commonName != "" and o.scientificName != ""
-          text o.scientificName font-style="italic" color="-exact-secondary-label" line-clamp=1
+          text o.scientificName font-style="italic" color="-exact-secondary-label" line-clamp=2
         // A long name gives way, never the date.
         row min-width=0
           if showObserver
@@ -2286,7 +2295,7 @@ component LexiconCard
   view
     column class=Card gap=12 testId=`lexicon-${l.id}`
       column gap=4
-        text l.id font-family="ui-monospace, monospace" font-weight=700 overflow-wrap="anywhere"
+        text l.id font-family="ui-monospace, monospace" font-weight=700 overflow-wrap="break-word"
         if l.description != ""
           text l.description color="-exact-secondary-label" overflow-wrap="break-word"
       for d in l.defs key=d.name
@@ -2301,15 +2310,15 @@ component LexiconCard
           for p in d.props key=p.name
             column gap=2 padding="8px 0" border-top="1px solid -exact-separator" testId=`lexprop-${l.id}-${d.name}-${p.name}`
               row gap="2px 8px" flex-wrap="wrap" align-items="baseline"
-                text p.name font-family="ui-monospace, monospace" font-weight=600 overflow-wrap="anywhere"
+                text p.name font-family="ui-monospace, monospace" font-weight=600 overflow-wrap="break-word" min-width=0
                   color=(p.deprecated ? "-exact-secondary-label" : "-exact-label") text-decoration=(p.deprecated ? "line-through" : "none")
-                text p.type font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere"
+                text p.type font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="break-word" min-width=0
                 if p.required
-                  text "required" font="-exact-footnote" color="-exact-system-orange"
+                  text "required" font="-exact-footnote" font-weight=600
               if p.description != ""
                 text p.description font="-exact-footnote" overflow-wrap="break-word"
               if p.values.length > 0
-                text p.values.join(" · ") font="-exact-footnote" font-family="ui-monospace, monospace" color="-exact-secondary-label" overflow-wrap="anywhere"
+                text p.values.join(" · ") font="-exact-footnote" font-family="ui-monospace, monospace" color="-exact-secondary-label" overflow-wrap="break-word"
               if p.notes != ""
                 text p.notes font="-exact-footnote" color="-exact-secondary-label"
 
@@ -2511,9 +2520,9 @@ component IdText
     now: number
     offset: number
   view
-    column flex=1 min-width=0 gap=2 padding-top=4 padding-bottom=4 opacity=(i.superseded ? 0.6 : 1)
+    column flex=1 min-width=0 gap=2 padding-top=4 padding-bottom=4
       row gap="2px 8px" flex-wrap="wrap" align-items="baseline"
-        text i.scientificName font-style="italic" text-decoration=(i.superseded ? "line-through" : "none")
+        text i.scientificName font-style="italic" text-decoration=(i.superseded ? "line-through" : "none") min-width=0
         if i.observer
           text "Observer’s ID" font="-exact-footnote" color="-exact-system-blue" testId=`ident-${n}-observer`
         if i.superseded
@@ -2589,11 +2598,12 @@ component TaxonDetail
               column class=Card padding="12px 16px 4px" flex="1 1 18rem" min-width=0 testId="taxon-children"
                 text (t.descendants > 0 ? `Includes · ${formatNumber(t.descendants, "compact")} taxa` : "Includes") role="heading" aria-level=2
                 for r, n in tree key=r.key
-                  row gap=4 align-items="center" padding-left=`${r.depth * 20}px`
+                  // The link's -8px margin (CardLink) needs the 12 gap and the 8 at the end.
+                  row gap=12 align-items="center" padding-left=`${r.depth * 20}px` padding-right=8
                     if r.leaf
-                      view width=32 flex-shrink=0
+                      view width="2rem" flex-shrink=0
                     else
-                      button press=toggleTree(r.key) aria-expanded=r.open flex-shrink=0 width=32 testId=`child-${n}-toggle`
+                      button press=toggleTree(r.key) aria-expanded=r.open flex-shrink=0 width="2rem" min-height=44 testId=`child-${n}-toggle`
                         aria-label=(r.open ? `Hide what ${r.t.scientificName} includes` : `Show what ${r.t.scientificName} includes`)
                         image "symbol:forward-chevron" rotate=(r.open ? "90deg" : "0deg")
                     TaxonCardLink(t=r.t, testId=`child-${n}`)
@@ -2619,8 +2629,8 @@ component TaxonDetail
               row gap=8 flex-wrap="wrap"
                 for c, n in commons key=c.index
                   button press=openExternal(c.page) appearance="none" aria-label=(c.credit != "" ? `Picture by ${c.credit}, on Wikimedia Commons` : `Picture of ${t.scientificName}, on Wikimedia Commons`) testId=`commons-${n}`
-                    column width=96 gap=2
-                      image c.url width=96 height=96 object-fit="cover" border-radius=8
+                    column width="6rem" gap=2
+                      image c.url width="6rem" height="6rem" object-fit="cover" border-radius=8
                       if c.credit != ""
                         text c.credit font="-exact-caption2" color="-exact-secondary-label" overflow-wrap="break-word" testId=`commons-credit-${n}`
             else
