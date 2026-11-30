@@ -1882,14 +1882,14 @@ component App
                           column flex="1 1 12rem" min-width=0 gap=2
                             text s.name
                             text s.description font="-exact-footnote" color="-exact-secondary-label"
-                          column align-items="flex-end" gap=2 flex-shrink=0
+                          column align-items="flex-end" gap=2 max-width="100%" min-width=0
                             // The colour is a dot's: as text, green is too light to read on white.
                             row gap=6 align-items="center"
                               view width=8 height=8 border-radius=4
                                 background-color=(s.state == "awake" or s.state == "up" ? "-exact-system-green" : (s.state == "down" ? "-exact-system-red" : "-exact-secondary-label"))
-                              text s.label font="-exact-footnote" font-weight=600 testId=`service-${s.id}-state`
+                              text s.label font="-exact-footnote" font-weight=600 min-width=0 testId=`service-${s.id}-state`
                             if s.summary != ""
-                              text s.summary font="-exact-footnote" color="-exact-secondary-label" testId=`service-${s.id}-summary`
+                              text s.summary font="-exact-footnote" color="-exact-secondary-label" text-align="end" max-width="100%" testId=`service-${s.id}-summary`
                       footer
                         text (services.checkedAt > 0 ? `Checked ${formatDay(services.checkedAt, now, offset, "day-time")}. Instance counts trail by about 3 minutes. Opening this page wakes the website and API, so it always shows as awake here.` : "")
                           testId="status-checked"
@@ -2270,7 +2270,7 @@ component NotFound
     testPrefix: string
   view
     column id=id flex=1 justify-content="center" align-items="center" gap=12 padding=24
-      text title role="heading" aria-level=2 text-align="center" testId=`${testPrefix}-not-found`
+      text title role="heading" aria-level=2 text-align="center" max-width="100%" testId=`${testPrefix}-not-found`
       text message color="-exact-secondary-label" text-align="center" max-width="24rem" overflow-wrap="break-word"
       button press=retry testId=`${testPrefix}-retry`
         text "Try Again"
@@ -2425,7 +2425,7 @@ component ObservationDetail
                 if canAgree
                   button press=agree disabled=agreeBusy testId="agree-id"
                     text (agreeBusy ? "Agreeing…" : "Agree")
-                button press=openIdentify testId="suggest-id"
+                button press=openIdentify white-space="normal" max-width="100%" testId="suggest-id"
                   text (signedIn ? "Suggest an Identification" : "Sign In to Suggest an Identification")
                 if d.identifications.filter(i => i.mine).length > 0
                   button commandfor="withdraw" command="show-modal" destructive=true testId="withdraw-id"
@@ -2562,7 +2562,7 @@ component TaxonDetail
               text capitalized(t.rank) font="-exact-footnote" color="-exact-secondary-label" testId="taxon-rank"
             if t.status != ""
               row gap=8 flex-wrap="wrap"
-                text "Conservation status"
+                text "Conservation status" min-width=0
                 text t.status color="-exact-secondary-label" testId="taxon-status"
             if t.extinct
               text "Extinct" color="-exact-system-red"
