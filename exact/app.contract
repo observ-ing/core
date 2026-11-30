@@ -347,6 +347,7 @@ shape Account
 shape Downloads
   android: string
   ios: string
+  mac: string
 
 shape About
   apiDocs: string
@@ -1919,6 +1920,13 @@ component App
                           row padding-top=4
                             button press=openExternal(downloads.ios) testId="download-ios"
                               text "Download for iOS Simulator"
+                        column class=Card gap=8 testId="app-mac"
+                          text "Mac" role="heading" aria-level=2
+                          text "For Macs with Apple silicon, running macOS 14 or later."
+                          text "It isn’t notarized yet, so macOS won’t open it as downloaded: unzip it, then run xattr -dr com.apple.quarantine on the unzipped app." font="-exact-footnote" color="-exact-secondary-label"
+                          row padding-top=4
+                            button press=openExternal(downloads.mac) testId="download-mac"
+                              text "Download for Mac"
               if e.name == "account"
                 column navigationKey=`${e.id}` navigationScroll="account-list" position="absolute" inset=0
                   header display="flex" align-items="center" padding="8px 16px"

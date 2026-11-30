@@ -416,11 +416,48 @@ jobs:
           path: ${{ runner.temp }}/observing-exact-sim.zip
           retention-days: 14
 
+  exact-macos:
+    # Same Xcode 27.1+ requirement as exact-ios.
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/src/exact
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/hermes-lean-sys
+            ~/.cache/exact
+            exact/target
+          key: exact-macos-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
+      - run: exact/deploy/setup-exact.sh macos
+      - run: bun "$HOME/src/exact/scripts/exact.mjs" setup --check --platform macos
+      - name: Build release Mac app
+        working-directory: exact
+        env:
+          OBSERVING_API: https://observ.ing
+          OBSERVING_AUTH_ORIGIN: https://observ.ing
+          OBSERVING_WEB_ORIGIN: https://exact.observ.ing
+        run: |
+          bun exact.mjs mac --release --json > mac.json
+          cat mac.json
+          app=$(bun -e 'console.log((await Bun.file("mac.json").json()).path)')
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/observing-exact-mac.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-macos-app
+          path: ${{ runner.temp }}/observing-exact-mac.zip
+          retention-days: 14
+
   # Publishes main's native test builds to the exact-latest prerelease, at
   # fixed URLs the site's Account tab links to.
   exact-publish:
     runs-on: ubuntu-latest
-    needs: [exact-android, exact-ios]
+    needs: [exact-android, exact-ios, exact-macos]
     if: github.event_name == 'push'
     permissions:
       contents: write
@@ -438,10 +475,15 @@ jobs:
         with:
           name: exact-ios-simulator-app
           path: ios
+      - uses: actions/download-artifact@v4
+        with:
+          name: exact-macos-app
+          path: macos
       - run: |
           mv android/app-release.apk observing-exact.apk
           mv ios/observing-exact-sim.zip observing-exact-sim.zip
-          notes="Test builds of the Exact app (exact.observ.ing) from ${GITHUB_SHA}. The APK is signed with a throwaway key: uninstall the previous build before installing this one. The iOS build runs only in Xcode's Simulator: unzip it and run xcrun simctl install booted with the unzipped .app."
+          mv macos/observing-exact-mac.zip observing-exact-mac.zip
+          notes="Test builds of the Exact app (exact.observ.ing) from ${GITHUB_SHA}. The APK is signed with a throwaway key: uninstall the previous build before installing this one. The iOS build runs only in Xcode's Simulator: unzip it and run xcrun simctl install booted with the unzipped .app. The Mac build (Apple silicon) is ad-hoc signed, not notarized: after unzipping, run xattr -dr com.apple.quarantine on the .app, or macOS refuses to open it."
           if gh release view exact-latest >/dev/null 2>&1; then
             gh api -X PATCH "repos/$GH_REPO/git/refs/tags/exact-latest" -f sha="$GITHUB_SHA" -F force=true
             gh release edit exact-latest --notes "$notes"
@@ -449,7 +491,7 @@ jobs:
             gh release create exact-latest --target "$GITHUB_SHA" --prerelease --latest=false \
               --title "Exact app (latest main)" --notes "$notes"
           fi
-          gh release upload exact-latest observing-exact.apk observing-exact-sim.zip --clobber
+          gh release upload exact-latest observing-exact.apk observing-exact-sim.zip observing-exact-mac.zip --clobber
 
   exact-deploy:
     runs-on: ubuntu-latest
