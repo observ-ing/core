@@ -1129,6 +1129,7 @@ const sources: Sources = {
   loadDownloads: async () => ({
     android: DOWNLOADS ? `${DOWNLOADS}/observing-exact.apk` : '',
     ios: DOWNLOADS ? `${DOWNLOADS}/observing-exact-sim.zip` : '',
+    mac: DOWNLOADS ? `${DOWNLOADS}/observing-exact-mac.zip` : '',
   }),
   loadInat: async ([did], store) => {
     const off = { enabled: false, linked: false, login: '', crosspost: false, requirePhotos: false };
