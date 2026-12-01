@@ -2,7 +2,7 @@
 //!
 //! The frontend's policy (see [`crate::middleware::FRONTEND_CSP`]) names this
 //! endpoint. Reports are only logged: they're how we find out what the policy
-//! would break before it's enforced.
+//! blocks that it shouldn't.
 
 use axum::body::Bytes;
 use axum::http::StatusCode;

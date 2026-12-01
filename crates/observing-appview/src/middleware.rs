@@ -123,10 +123,9 @@ pub async fn check_origin(policy: Arc<OriginPolicy>, req: Request, next: Next) -
     next.run(req).await
 }
 
-/// Content-Security-Policy for the frontend's HTML pages, sent report-only
-/// for now: browsers report what it would block to `/api/csp-report` (see
-/// [`crate::routes::csp_report`]) without blocking anything. Once the reports
-/// are clean, switch the header to `Content-Security-Policy`.
+/// Content-Security-Policy for the frontend's HTML pages. Browsers also
+/// report what it blocks to `/api/csp-report` (see
+/// [`crate::routes::csp_report`]), so a resource it breaks shows up in logs.
 ///
 /// - Scripts are only the built bundle (Vite emits no inline scripts).
 /// - Styles allow inline: Emotion (MUI) injects `<style>` tags and MapLibre
@@ -136,6 +135,8 @@ pub async fn check_origin(policy: Arc<OriginPolicy>, req: Request, next: Next) -
 /// - `connect-src` lists the APIs the frontend calls directly: the map tile
 ///   and style hosts, Nominatim place search, and Wikidata/Wikimedia Commons.
 /// - MapLibre runs its worker from a bundle file and spawns from `blob:`.
+///
+/// Production adds [`UPGRADE_INSECURE_REQUESTS`].
 pub const FRONTEND_CSP: &str = concat!(
     "default-src 'self'; ",
     "script-src 'self'; ",
@@ -155,9 +156,26 @@ pub const FRONTEND_CSP: &str = concat!(
     "report-to csp",
 );
 
-/// Adds [`FRONTEND_CSP`] to HTML responses from the static frontend. Only
-/// documents need it; scripts (including MapLibre's worker) are left alone.
-pub async fn frontend_csp(mut response: Response) -> Response {
+/// Turns stray `http://` URLs (e.g. a taxon photo from GBIF media) into
+/// `https://` before the checks in [`FRONTEND_CSP`], rather than blocking
+/// them. Production only: it upgrades same-origin requests too, which would
+/// break the built frontend opened over plain http on a LAN address.
+const UPGRADE_INSECURE_REQUESTS: &str = "upgrade-insecure-requests; ";
+
+/// The `Content-Security-Policy` value [`frontend_csp`] sends.
+pub fn frontend_csp_value(is_production: bool) -> HeaderValue {
+    let policy = if is_production {
+        format!("{UPGRADE_INSECURE_REQUESTS}{FRONTEND_CSP}")
+    } else {
+        FRONTEND_CSP.to_string()
+    };
+    HeaderValue::from_str(&policy).expect("static CSP is a valid header value")
+}
+
+/// Adds the frontend CSP (`policy`, from [`frontend_csp_value`]) to HTML
+/// responses from the static frontend. Only documents need it; scripts
+/// (including MapLibre's worker) are left alone.
+pub async fn frontend_csp(policy: HeaderValue, mut response: Response) -> Response {
     let is_html = response
         .headers()
         .get(header::CONTENT_TYPE)
@@ -165,10 +183,7 @@ pub async fn frontend_csp(mut response: Response) -> Response {
         .is_some_and(|ct| ct.starts_with("text/html"));
     if is_html {
         let headers = response.headers_mut();
-        headers.insert(
-            "Content-Security-Policy-Report-Only",
-            HeaderValue::from_static(FRONTEND_CSP),
-        );
+        headers.insert("Content-Security-Policy", policy);
         headers.insert(
             "Reporting-Endpoints",
             HeaderValue::from_static("csp=\"/api/csp-report\""),
@@ -220,21 +235,29 @@ mod tests {
             let mut resp = Response::new(axum::body::Body::empty());
             resp.headers_mut()
                 .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-            frontend_csp(resp)
+            frontend_csp(frontend_csp_value(false), resp)
         };
         let html = respond("text/html; charset=utf-8").await;
-        assert_eq!(
-            html.headers()["Content-Security-Policy-Report-Only"],
-            FRONTEND_CSP
-        );
+        assert_eq!(html.headers()["Content-Security-Policy"], FRONTEND_CSP);
         assert_eq!(
             html.headers()["Reporting-Endpoints"],
             "csp=\"/api/csp-report\""
         );
         let js = respond("text/javascript").await;
-        assert!(!js
-            .headers()
-            .contains_key("Content-Security-Policy-Report-Only"));
+        assert!(!js.headers().contains_key("Content-Security-Policy"));
+    }
+
+    #[test]
+    fn only_production_upgrades_insecure_requests() {
+        let prod = frontend_csp_value(true);
+        assert!(prod
+            .to_str()
+            .unwrap()
+            .starts_with("upgrade-insecure-requests; "));
+        assert!(!frontend_csp_value(false)
+            .to_str()
+            .unwrap()
+            .contains("upgrade-insecure-requests"));
     }
 
     fn headers(pairs: &[(&str, &str)]) -> HeaderMap {

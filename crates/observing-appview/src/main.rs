@@ -348,7 +348,10 @@ async fn main() {
             let fallback = ServeDir::new(&path).fallback(ServeFile::new(path.join("index.html")));
             app.fallback_service(fallback)
                 .layer(axum_middleware::from_fn(middleware::static_cache_control))
-                .layer(axum_middleware::map_response(middleware::frontend_csp))
+                .layer(axum_middleware::map_response({
+                    let policy = middleware::frontend_csp_value(config.public_url.is_some());
+                    move |response| middleware::frontend_csp(policy.clone(), response)
+                }))
         }
         None => {
             // Where the Vite dev server is listening. Defaults to Vite's usual
