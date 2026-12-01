@@ -265,6 +265,11 @@ async fn main() {
         .route("/api/species-id", post(routes::species_id::identify))
         .route("/api/species-id/status", get(routes::species_id::status))
         .route("/api/status", get(routes::status::get_status))
+        .route(
+            "/api/csp-report",
+            post(routes::csp_report::csp_report)
+                .layer(DefaultBodyLimit::max(routes::csp_report::MAX_REPORT_BYTES)),
+        )
         // Taxonomy
         .route("/api/taxa/search", get(routes::taxonomy::search))
         .route("/api/taxa/validate", get(routes::taxonomy::validate))
@@ -343,6 +348,10 @@ async fn main() {
             let fallback = ServeDir::new(&path).fallback(ServeFile::new(path.join("index.html")));
             app.fallback_service(fallback)
                 .layer(axum_middleware::from_fn(middleware::static_cache_control))
+                .layer(axum_middleware::map_response({
+                    let policy = middleware::frontend_csp_value(config.public_url.is_some());
+                    move |response| middleware::frontend_csp(policy.clone(), response)
+                }))
         }
         None => {
             // Where the Vite dev server is listening. Defaults to Vite's usual
