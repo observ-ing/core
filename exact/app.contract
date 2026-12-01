@@ -24,7 +24,6 @@ routes nav
     batch "/batch"
     live "/live"
   tab home "/home"
-  tab notifications "/notifications"
   tab account "/account"
     app "/app"
     // observ.ing's reference pages, at the original's paths.
@@ -844,6 +843,7 @@ component App
   action readNote(id: number, read: bool, url: string)
     if not read
       send marked = markRead(id)
+    hidePopover("notes")
     nav = go(nav, url)
   action markAllRead
     send marked = markRead(0)
@@ -1185,6 +1185,10 @@ component App
                 column navigationKey=`${e.id}` navigationScroll="feed" position="absolute" inset=0
                   header display="flex" flex-wrap="wrap" align-items="center" padding="8px 16px"
                     text "Explore" role="heading" aria-level=1 flex=1
+                    button popovertarget="notes" aria-label=(unread.count > 0 ? `Notifications, ${unread.count} unread` : "Notifications") testId="open-notifications"
+                      image "symbol:notifications"
+                      if unread.count > 0
+                        text `${unread.count}` font-variant-numeric="tabular-nums"
                     button press=openNew aria-label="New observation" testId="new-observation"
                       image "symbol:add"
                     button press=openSearch aria-label="Search taxa" testId="open-search"
@@ -1379,6 +1383,10 @@ component App
                 column navigationKey=`${e.id}` navigationScroll="home-feed" position="absolute" inset=0
                   header display="flex" flex-wrap="wrap" align-items="center" padding="8px 16px"
                     text "Home" role="heading" aria-level=1 flex=1
+                    button popovertarget="notes" aria-label=(unread.count > 0 ? `Notifications, ${unread.count} unread` : "Notifications") testId="home-notifications"
+                      image "symbol:notifications"
+                      if unread.count > 0
+                        text `${unread.count}` font-variant-numeric="tabular-nums"
                     button press=openLive aria-label="Live ID" testId="home-live"
                       image "symbol:camera"
                     button press=openBatch aria-label="Batch upload" testId="home-batch"
@@ -1738,40 +1746,6 @@ component App
                       footer
                         text (identifyError != "" ? identifyError : (pending(identified) ? "Saving your identification…" : "Your identification is saved to your own account.")) testId="identify-note"
 
-              if e.name == "notifications"
-                column navigationKey=`${e.id}` navigationScroll="notes-list" position="absolute" inset=0
-                  header display="flex" flex-wrap="wrap" align-items="center" padding="8px 16px"
-                    text "Notifications" role="heading" aria-level=1 flex=1
-                    if account.signedIn and unread.count > 0
-                      button press=markAllRead disabled=pending(marked) testId="mark-all-read"
-                        text "Mark All Read"
-                  list id="notes-list" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                    if not account.signedIn
-                      section
-                        row
-                          column flex=1 gap=12 padding=12 align-items="center"
-                            text "Sign in to see who identified, commented on or liked your observations." text-align="center" testId="notes-signed-out"
-                            button press=goAccount buttonStyle="filled" testId="notes-sign-in"
-                              text "Sign In"
-                    else
-                      section
-                        for n in notes.items key=n.id
-                          link href=path("observation", n.did, n.rkey) press=readNote(n.id, n.read, path("observation", n.did, n.rkey)) testId=`note-${n.id}`
-                            row gap=12 align-items="center" flex=1 min-width=0
-                              if not n.read
-                                view width=10 height=10 border-radius=5 background-color="-exact-system-blue" aria-label="Unread" testId=`unread-${n.id}`
-                              column flex=1 min-width=0 gap=2
-                                text n.text testId=`note-text-${n.id}`
-                                text formatDay(n.at, now, offset, "day") font="-exact-footnote" color="-exact-secondary-label"
-                            image "symbol:forward-chevron"
-                        if notes.items.length == 0
-                          row
-                            text (pending(notes) ? "Loading…" : (notesError != "" ? notesError : "Nothing yet.")) color="-exact-secondary-label" testId="notes-empty"
-                      if notes.more
-                        section
-                          button press=moreNotes disabled=pending(notes) testId="more-notes"
-                            text (pending(notes) ? "Loading…" : "Show More")
-
               if e.name == "docs"
                 column navigationKey=`${e.id}` navigationScroll="docs-list" navigationSplit="none" position="absolute" inset=0
                   header display="flex" align-items="center" padding="8px 16px"
@@ -2040,12 +2014,39 @@ component App
         button role="tab" aria-controls="panel-home" aria-selected=(nav.tab == "home") press=pick("home") testId="tab-home" flex=1
           image "symbol:home"
           text "Home"
-        button role="tab" aria-controls="panel-notifications" aria-selected=(nav.tab == "notifications") press=pick("notifications") testId="tab-notifications" flex=1
-          image "symbol:notifications"
-          text (unread.count > 0 ? `Notifications (${unread.count})` : "Notifications")
         button role="tab" aria-controls="panel-account" aria-selected=(nav.tab == "account") press=pick("account") testId="tab-account" flex=1
           image "symbol:person"
           text (account.signedIn ? "You" : "Sign In")
+      // Notifications open from the bell in Explore's and Home's bars, beside it: AppKit's popover
+      // on the Mac, the web's popover anchored to the bell.
+      column id="notes" popover="auto" aria-label="Notifications" width="22.5rem" max-width="calc(100vw - 32px)" testId="notes-popover"
+        row align-items="center" gap=8 padding="12px 16px 4px 16px"
+          text "Notifications" role="heading" aria-level=2 flex=1
+          if account.signedIn and unread.count > 0
+            button press=markAllRead disabled=pending(marked) testId="mark-all-read"
+              text "Mark All Read"
+        if not account.signedIn
+          text "Sign in to see who identified, commented on or liked your observations." text-align="center" padding="8px 16px" testId="notes-signed-out"
+          button press=goAccount popovertarget="notes" popovertargetaction="hide" buttonStyle="filled" align-self="center" margin-bottom=16 testId="notes-sign-in"
+            text "Sign In"
+        else
+          scroll id="notes-list" max-height=420 overflow-x="hidden" padding="4px 8px 12px 8px"
+            column gap=2
+              for n in notes.items key=n.id
+                link href=path("observation", n.did, n.rkey) press=readNote(n.id, n.read, path("observation", n.did, n.rkey)) testId=`note-${n.id}`
+                  row gap=10 align-items="center" padding="8px" border-radius=8 min-width=0
+                    if not n.read
+                      view width=8 height=8 border-radius=4 flex-shrink=0 background-color="-exact-system-blue" aria-label="Unread" testId=`unread-${n.id}`
+                    else
+                      view width=8 height=8 flex-shrink=0
+                    column flex=1 min-width=0 gap=2
+                      text n.text testId=`note-text-${n.id}`
+                      text formatDay(n.at, now, offset, "day") font="-exact-footnote" color="-exact-secondary-label"
+              if notes.items.length == 0
+                text (pending(notes) ? "Loading…" : (notesError != "" ? notesError : "Nothing yet.")) color="-exact-secondary-label" padding=8 testId="notes-empty"
+              if notes.more
+                button press=moreNotes disabled=pending(notes) testId="more-notes"
+                  text (pending(notes) ? "Loading…" : "Show More")
       if toast != ""
         text toast position="absolute" bottom="calc(6rem + env(safe-area-inset-bottom))" left=16 right=16 max-width="24rem" margin="0 auto"
           padding=12 border-radius=12 text-align="center" backgroundMaterial="thin" box-shadow="0 4px 16px rgba(0, 0, 0, 0.2)"
