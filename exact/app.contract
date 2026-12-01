@@ -1646,7 +1646,7 @@ component App
                       if newHasPlace
                         exact-map latitude=newLatShown longitude=newLngShown zoomLevel=some(newPlaced and newLat == 20 and newLng == 0 ? 2 : 14)
                           markers=some([MapMarker(id="new", latitude=newLatShown, longitude=newLngShown, title=none)]) moveend=movedMap
-                          height=220 width="100%" border-radius=10 testId="new-map" aria-label="Map: drag to place the observation"
+                          height=220 width="100%" border-radius=10 overflow="hidden" testId="new-map" aria-label="Map: drag to place the observation"
                         row flex-wrap="wrap" gap=8
                           text "Location" flex=1
                           text `${newLatShown.toFixed(4)}, ${newLngShown.toFixed(4)}${newUncertaintyShown > 0 ? ` (±${newUncertaintyShown} m)` : ""}` color="-exact-secondary-label" testId="new-place"
@@ -2469,7 +2469,7 @@ component ObservationDetail
             if d.hasLocation
               exact-map latitude=d.latitude longitude=d.longitude zoomLevel=some(12)
                 markers=some([MapMarker(id="here", latitude=d.latitude, longitude=d.longitude, title=some(titleOf(d.obs)))])
-                height=240 width="100%" border-radius=12 testId="detail-map" aria-label=`Map: observed at ${d.obs.place}`
+                height=240 width="100%" border-radius=12 overflow="hidden" testId="detail-map" aria-label=`Map: observed at ${d.obs.place}`
             if d.issues.length > 0
               column class=Card gap=8 testId="data-quality"
                 text "Data Quality" role="heading" aria-level=2 hyphens="auto" overflow-wrap="break-word"
