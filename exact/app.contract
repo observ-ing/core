@@ -2106,7 +2106,7 @@ component App
       // on the Mac, the web's popover anchored to the bell.
       column id="notes" popover="auto" aria-label="Notifications" width="22.5rem" max-width="calc(100vw - 32px)" testId="notes-popover"
         row align-items="center" gap=8 padding="12px 16px 4px 16px"
-          text "Notifications" role="heading" aria-level=2 flex=1
+          text "Notifications" role="heading" aria-level=2 font="-exact-headline" flex=1
           if account.signedIn and unread.count > 0
             button press=markAllRead disabled=pending(marked) testId="mark-all-read"
               text "Mark All Read"
@@ -2118,20 +2118,27 @@ component App
           scroll id="notes-list" max-height=420 overflow-x="hidden" padding="4px 8px 12px 8px"
             column gap=2
               for n in notes.items key=n.id
+                // Who acted, then what and when, an unread dot at the end: the text lines up
+                // under the title, with no room kept for a dot that a read row doesn't have.
                 link href=path("observation", n.did, n.rkey) press=readNote(n.id, n.read, path("observation", n.did, n.rkey)) testId=`note-${n.id}`
-                  row gap=10 align-items="center" padding="8px" border-radius=8 min-width=0
-                    if not n.read
-                      view width=8 height=8 border-radius=4 flex-shrink=0 background-color="-exact-system-blue" aria-label="Unread" testId=`unread-${n.id}`
-                    else
-                      view width=8 height=8 flex-shrink=0
-                    column flex=1 min-width=0 gap=2
-                      text n.text testId=`note-text-${n.id}`
-                      text formatDay(n.at, now, offset, "day") font="-exact-footnote" color="-exact-secondary-label"
+                  display="flex" align-items="center" gap=10 padding="8px" border-radius=8 min-width=0
+                  :hover
+                    background-color="-exact-secondary-fill"
+                  if n.avatar != ""
+                    image n.avatar width=28 height=28 border-radius=14 object-fit="cover" flex-shrink=0 alt=""
+                  else
+                    column width=28 height=28 border-radius=14 flex-shrink=0 background-color="-exact-secondary-fill" justify-content="center" align-items="center"
+                      image "symbol:person" color="-exact-secondary-label"
+                  column flex=1 min-width=0 gap=2
+                    text n.text font-weight=(n.read ? 400 : 600) testId=`note-text-${n.id}`
+                    text formatDay(n.at, now, offset, "day") font="-exact-footnote" color="-exact-secondary-label"
+                  if not n.read
+                    view width=8 height=8 border-radius=4 flex-shrink=0 background-color="-exact-system-blue" aria-label="Unread" testId=`unread-${n.id}`
               if notes.items.length == 0
                 text (pending(notes) ? "Loading…" : (notesError != "" ? notesError : "Nothing yet.")) color="-exact-secondary-label" padding=8 testId="notes-empty"
               if notes.more
-                button press=moreNotes disabled=pending(notes) testId="more-notes"
-                  text (pending(notes) ? "Loading…" : "Show More")
+                button press=moreNotes disabled=pending(notes) align-self="center" testId="more-notes"
+                  text (pending(notes) ? "Loading…" : "Show More") font="-exact-footnote" color="-exact-secondary-label"
       if toast != ""
         text toast position="absolute" bottom="calc(6rem + env(safe-area-inset-bottom))" left=16 right=16 max-width="24rem" margin="0 auto"
           padding=12 border-radius=12 text-align="center" backgroundMaterial="thin" box-shadow="0 4px 16px rgba(0, 0, 0, 0.2)"
