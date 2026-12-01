@@ -2185,13 +2185,11 @@ component ObservationCard
           line-clamp=2 testId=`${prefix}-title-${o.rkey}`
         if o.commonName != "" and o.scientificName != ""
           text o.scientificName font-style="italic" color="-exact-secondary-label" line-clamp=2
-        // A long name gives way, never the date.
-        row min-width=0
-          if showObserver
-            text o.observer font="-exact-footnote" color="-exact-secondary-label" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" flex="0 1 auto" min-width=0
-            text ` · ${formatDay(o.observedAt, now, o.observedOffset, "day")}` font="-exact-footnote" color="-exact-secondary-label" flex-shrink=0 white-space="pre"
-          else
-            text formatDay(o.observedAt, now, o.observedOffset, "day") font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
+        // The observer and the date each have a line: a card is too narrow for both on one, where
+        // the name was cut to a few letters to keep the date.
+        if showObserver
+          text o.observer font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 testId=`${prefix}-observer-${o.rkey}`
+        text formatDay(o.observedAt, now, o.observedOffset, "day") font="-exact-footnote" color="-exact-secondary-label" line-clamp=1
 
 // A row in a card that opens another screen: its content, then a chevron. Its
 // hover wash reaches 8 px into the card's padding on each side.
