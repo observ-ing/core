@@ -468,11 +468,7 @@ export function BatchCard({
         {status === "queued" && (
           <StatusLine icon={<ScheduleIcon sx={captionIconSx} />}>Queued</StatusLine>
         )}
-        {status === "uploading" && (
-          <Typography variant="body2" sx={{ fontWeight: 600, color: "primary.main" }}>
-            Uploading
-          </Typography>
-        )}
+        {status === "uploading" && <StatusLine color="primary.main">Uploading</StatusLine>}
         {status === "done" && (
           <StatusLine icon={<CheckCircleIcon sx={captionIconSx} />} color="success.main">
             Uploaded
