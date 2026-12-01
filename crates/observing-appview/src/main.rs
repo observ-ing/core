@@ -9,6 +9,7 @@ mod media;
 mod middleware;
 mod oauth_store;
 mod openapi;
+mod rate_limit;
 mod resolver;
 mod responses;
 mod routes;
@@ -159,6 +160,28 @@ async fn main() {
             .allow_credentials(true)
     };
 
+    // Routes that fetch from other servers for anonymous callers. Login is a
+    // person typing a handle; media is a page of images, but only cache
+    // misses do outbound work, so its limit is generous. Production only:
+    // locally there's no X-Forwarded-For, so every request (including a
+    // whole e2e run) would share one bucket.
+    let rate_limits_on = config.public_url.is_some();
+    let limited = |limiter: rate_limit::IpRateLimiter| {
+        let limiter = Arc::new(limiter);
+        axum_middleware::from_fn(move |req, next: axum_middleware::Next| {
+            let limiter = limiter.clone();
+            async move {
+                if rate_limits_on {
+                    rate_limit::limit(limiter, req, next).await
+                } else {
+                    next.run(req).await
+                }
+            }
+        })
+    };
+    let login_limit = limited(rate_limit::IpRateLimiter::new("oauth_login", 10, 1.0 / 6.0));
+    let media_limit = limited(rate_limit::IpRateLimiter::new("media", 300, 10.0));
+
     let app = Router::new()
         // Health
         .route("/health", get(routes::health::health))
@@ -167,8 +190,14 @@ async fn main() {
             "/oauth/client-metadata.json",
             get(routes::oauth::client_metadata),
         )
-        .route("/oauth/login", get(routes::oauth::login))
-        .route("/oauth/app/login", get(routes::oauth::app_login))
+        .route(
+            "/oauth/login",
+            get(routes::oauth::login).layer(login_limit.clone()),
+        )
+        .route(
+            "/oauth/app/login",
+            get(routes::oauth::app_login).layer(login_limit),
+        )
         .route("/oauth/app/token", post(routes::oauth::app_token))
         .route("/oauth/callback", get(routes::oauth::callback))
         .route("/oauth/logout", post(routes::oauth::logout))
@@ -304,8 +333,14 @@ async fn main() {
             post(routes::heic::heic_to_jpeg).layer(DefaultBodyLimit::max(25 * 1024 * 1024)),
         )
         .route("/media/health", get(routes::media::health))
-        .route("/media/blob/{did}/{cid}", get(routes::media::get_blob))
-        .route("/media/thumb/{did}/{cid}", get(routes::media::get_thumb))
+        .route(
+            "/media/blob/{did}/{cid}",
+            get(routes::media::get_blob).layer(media_limit.clone()),
+        )
+        .route(
+            "/media/thumb/{did}/{cid}",
+            get(routes::media::get_thumb).layer(media_limit),
+        )
         // OpenAPI spec and a Swagger UI to browse it
         .merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", openapi::ApiDoc::openapi()))
         // What Cloud Tasks calls, on the private worker only
