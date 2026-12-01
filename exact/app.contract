@@ -22,6 +22,8 @@ routes nav
     search "/search"
     new "/new"
     batch "/batch"
+      // One batch photo in the New Observation form (which photo: batchPhotoPath).
+      batchPhoto "/batch/photo"
     live "/live"
   tab home "/home"
   tab notifications "/notifications"
@@ -299,6 +301,33 @@ shape SendResult
   offline: bool
   error: string
 
+// A batch photo's own choices: a species from its guess or the form, and once the form
+// is done (`edited`), its date, place and notes, both as the form held them (to open it
+// again as it was left) and as it showed them (to upload).
+shape BatchEdit
+  path: string
+  taxonName: string
+  taxonRank: string
+  taxonKingdom: string
+  taxonLabel: string
+  taxonTyped: bool
+  edited: bool
+  date: string
+  time: string
+  endDate: string
+  zone: string
+  placed: bool
+  lat: number
+  lng: number
+  uncertainty: number
+  notes: string
+  dateShown: string
+  zoneSent: string
+  hasPlace: bool
+  latShown: number
+  lngShown: number
+  uncertaintyShown: number
+
 shape BatchGuess
   path: string
   scientificName: string
@@ -441,7 +470,14 @@ fn editPhotoOf(k: string, photos: Photo[], facts: PhotoFact[]): EditPhoto = k.st
 fn swapNext(xs: string[], i: number): string[] = xs.slice(0, i).concat(xs.slice(i + 1, i + 2)).concat(xs.slice(i, i + 1)).concat(xs.slice(i + 2))
 fn capitalized(s: string): string = s == "" ? "" : `${s.slice(0, 1).toUpperCase()}${s.slice(1)}`
 // A batch photo's chosen species is "path|name|rank|kingdom|label"; its label, or "".
-fn chosenLabel(taxa: string[], path: string): string = match first(taxa.filter(t => t.startsWith(`${path}|`))) { case some(t) => (match t.split("|").at(4) { case some(l) => l, case none => "" }), case none => "" }
+fn editOf(edits: BatchEdit[], path: string): option<BatchEdit> = first(edits.filter(x => x.path == path))
+fn chosenLabel(edits: BatchEdit[], path: string): string = match editOf(edits, path) { case some(x) => x.taxonLabel, case none => "" }
+// A batch photo's date and whether it has a place: the form's once it's done, else the photo's.
+fn batchWhen(f: PhotoFact, edits: BatchEdit[]): string = match editOf(edits, f.path) { case some(x) => (x.edited ? x.dateShown : f.takenAt), case none => f.takenAt }
+fn batchPlaced(f: PhotoFact, edits: BatchEdit[]): bool = match editOf(edits, f.path) { case some(x) => (x.edited ? x.hasPlace : f.hasPlace), case none => f.hasPlace }
+fn blankEdit(path: string): BatchEdit = BatchEdit(path=path, taxonName="", taxonRank="", taxonKingdom="", taxonLabel="", taxonTyped=false, edited=false, date="", time="", endDate="", zone="", placed=false, lat=0, lng=0, uncertainty=0, notes="", dateShown="", zoneSent="", hasPlace=false, latShown=0, lngShown=0, uncertaintyShown=0)
+// The list with `x` in place of the edit for its photo, or added.
+fn withEdit(edits: BatchEdit[], x: BatchEdit): BatchEdit[] = edits.filter(e => e.path != x.path).concat([x])
 fn problem(code: string, what: string): string = code == "offline" ? "Can’t reach observ.ing. Check your connection and try again." : `Couldn’t load ${what}. Try again.`
 
 // A panel on a content screen. Exact has no card of its own; its guide makes one of
@@ -505,7 +541,8 @@ component App
   state editOrder: string[] = []
   // Batch upload: the picked photos and each one's chosen species; a place for those without GPS.
   state batchPhotos: string[] = []
-  state batchTaxa: string[] = []
+  state batchEdits: BatchEdit[] = []
+  state batchPhotoPath = ""
   state batchHere = false
   state batchLat = 0
   state batchLng = 0
@@ -653,6 +690,8 @@ component App
   derive linkDraft = newLinkDraft.trim()
   derive linkProblem = linkDraft == "" ? "" : (not (linkDraft.toLowerCase().startsWith("https://") or linkDraft.toLowerCase().startsWith("http://") or linkDraft.toLowerCase().startsWith("at://")) ? "Links must start with https:// or at://." : (linkDraft.length > 512 ? "Links must be under 512 characters." : (newLinks.includes(linkDraft) ? "That link is already added." : "")))
   derive canAddLink = linkDraft != "" and linkProblem == "" and newLinks.length < 10
+  // A batch photo needs no place of its own: the batch can put it at your location.
+  derive canDoneBatchPhoto = not endBeforeStart and not needsKingdom and not pending(newFacts)
   derive canSave = newHasPlace and not endBeforeStart and not needsKingdom and not pending(created) and not pending(newFacts)
   derive canUpdate = newHasPlace and not endBeforeStart and not needsKingdom and not pending(updated) and not pending(newFacts)
   derive updateError = match updated { case some(r) => r.error, case none => "" }
@@ -666,7 +705,7 @@ component App
   derive offline = (match failure(feed) { case some(f) => f.code == "offline", case none => false }) or (match failure(home) { case some(f) => f.code == "offline", case none => false }) or (match failure(detail) { case some(f) => f.code == "offline", case none => false }) or (match failure(notes) { case some(f) => f.code == "offline", case none => false })
   derive queueWaiting = queue.filter(q => q.status == "waiting").length
   derive sendNote = pending(sent) ? "" : match sent { case some(r) => (r.error != "" ? r.error : (r.offline ? "You’re offline. These upload when you’re back." : (r.sent > 0 ? `${countOf(r.sent, "observation", "observations")} uploaded.` : ""))), case none => "" }
-  derive batchMissing = batchFacts.filter(f => not f.hasPlace).length
+  derive batchMissing = batchFacts.filter(f => not batchPlaced(f, batchEdits)).length
   derive batchReady = batchFacts.length - (batchHere ? 0 : batchMissing)
   derive batchError = match enqueued { case some(r) => r.error, case none => "" }
   derive batchLocateError = pending(locatedBatch) ? "" : match failure(locatedBatch) { case some(f) => "Your location isn’t available.", case none => "" }
@@ -909,7 +948,7 @@ component App
       nav = select(nav, "account")
     else
       batchPhotos = []
-      batchTaxa = []
+      batchEdits = []
       batchHere = false
       batchCrosspostTouched = false
       nav = push(nav, "/batch")
@@ -919,11 +958,38 @@ component App
     batchPhotos = batchPhotos.concat(files.map(f => f.path))
   action removeBatch(path: string)
     batchPhotos = batchPhotos.filter(p => p != path)
-    batchTaxa = batchTaxa.filter(t => not t.startsWith(`${path}|`))
+    batchEdits = batchEdits.filter(x => x.path != path)
   action useGuess(path: string, name: string, rank: string, kingdom: string, label: string)
-    batchTaxa = batchTaxa.filter(t => not t.startsWith(`${path}|`)).concat([`${path}|${name}|${rank}|${kingdom}|${label}`])
+    batchEdits = withEdit(batchEdits, BatchEdit((match editOf(batchEdits, path) { case some(x) => x, case none => blankEdit(path) }), taxonName=name, taxonRank=rank, taxonKingdom=kingdom, taxonLabel=label, taxonTyped=false))
   action clearGuess(path: string)
-    batchTaxa = batchTaxa.filter(t => not t.startsWith(`${path}|`))
+    batchEdits = withEdit(batchEdits, BatchEdit((match editOf(batchEdits, path) { case some(x) => x, case none => blankEdit(path) }), taxonName="", taxonRank="", taxonKingdom="", taxonLabel="", taxonTyped=false))
+  // A batch photo in the New Observation form, as it was left, else as the photo says.
+  action openBatchPhoto(path: string)
+    let x = match editOf(batchEdits, path) { case some(x) => x, case none => blankEdit(path) }
+    batchPhotoPath = path
+    newPhotos = [path]
+    newTaxonQuery = ""
+    newTaxonName = x.taxonName
+    newTaxonRank = x.taxonRank
+    newTaxonKingdom = x.taxonKingdom
+    newTaxonLabel = x.taxonLabel
+    newTaxonTyped = x.taxonTyped
+    newDate = x.date
+    newTime = x.time
+    newEndDate = x.endDate
+    newZone = x.zone
+    newPlaced = x.placed
+    newLat = x.lat
+    newLng = x.lng
+    newUncertainty = x.uncertainty
+    newNotes = x.notes
+    nav = push(nav, "/batch/photo")
+  // Done: the batch keeps what the form says for this photo.
+  action doneBatchPhoto
+    if canDoneBatchPhoto
+      batchEdits = withEdit(batchEdits, BatchEdit(path=batchPhotoPath, taxonName=newTaxonName, taxonRank=newTaxonRank, taxonKingdom=newTaxonKingdom, taxonLabel=newTaxonLabel, taxonTyped=newTaxonTyped, edited=true, date=newDate, time=newTime, endDate=newEndDate, zone=newZone, placed=newPlaced, lat=newLat, lng=newLng, uncertainty=newUncertainty, notes=newNotes, dateShown=newDateShown, zoneSent=newZoneSent, hasPlace=newHasPlace, latShown=newLatShown, lngShown=newLngShown, uncertaintyShown=newUncertaintyShown))
+      newPhotos = []
+      nav = back(nav)
   action batchUseLocation
     if not pending(locatedBatch)
       send locatedBatch = getCurrentPosition(enableHighAccuracy=true, timeout=15000)
@@ -938,14 +1004,14 @@ component App
         batchHere = batchHere
   action uploadBatch
     if batchReady > 0 and not pending(enqueued)
-      send enqueued = enqueueBatch(batchPhotos, batchTaxa, batchLat, batchLng, batchUncertainty, batchHere, prefs.license, batchCrosspost)
+      send enqueued = enqueueBatch(batchPhotos, batchEdits, batchLat, batchLng, batchUncertainty, batchHere, prefs.license, batchCrosspost)
   // Queued: leave the batch and start sending.
   action afterEnqueue
     match enqueued
       case some(r)
         if r.ok and top(nav).name == "batch"
           batchPhotos = []
-          batchTaxa = []
+          batchEdits = []
           nav = back(nav)
           send sent = sendQueue()
       case none
@@ -1465,16 +1531,18 @@ component App
                             if f.thumb != ""
                               image f.thumb width=56 height=56 object-fit="cover" border-radius=8 aria-label=`Photo ${n + 1}`
                             column flex=1 min-width=0 gap=2 flex-basis="10rem"
-                              text (chosenLabel(batchTaxa, f.path) != "" ? chosenLabel(batchTaxa, f.path) : "Unidentified") testId=`batch-title-${n}`
-                              text `${f.takenAt != "" ? f.takenAt.replaceAll("T", " ") : "No date"} · ${f.hasPlace ? "placed" : (batchHere ? "at your location" : "no place")}`
+                              text (chosenLabel(batchEdits, f.path) != "" ? chosenLabel(batchEdits, f.path) : "Unidentified") testId=`batch-title-${n}`
+                              text `${batchWhen(f, batchEdits) != "" ? batchWhen(f, batchEdits).replaceAll("T", " ") : "No date"} · ${batchPlaced(f, batchEdits) ? "placed" : (batchHere ? "at your location" : "no place")}`
                                 font="-exact-footnote" color="-exact-secondary-label" testId=`batch-facts-${n}`
-                              if chosenLabel(batchTaxa, f.path) == ""
+                              if chosenLabel(batchEdits, f.path) == ""
                                 for g in batchGuesses.filter(x => x.path == f.path and x.scientificName != "") key=g.path
                                   button press=useGuess(f.path, g.scientificName, g.rank, g.kingdom, g.label) testId=`batch-use-${n}`
                                     text (g.fallback ? `Use ${g.label} (${g.rank}, ${g.confidence}% likely)` : `Use ${g.label} (${g.confidence}%)`)
                               else
                                 button press=clearGuess(f.path) testId=`batch-clear-${n}`
                                   text "Change to Unidentified"
+                              button press=openBatchPhoto(f.path) testId=`batch-edit-${n}`
+                                text "Edit Details"
                             button press=removeBatch(f.path) aria-label=`Remove photo ${n + 1}` testId=`batch-remove-${n}`
                               image "symbol:close"
                     if batchMissing > 0
@@ -1509,16 +1577,19 @@ component App
                     if liveGuesses.length == 0
                       text (livePath == "" ? "Point the camera at what you see." : (pending(liveGuesses) ? "Looking…" : "Nothing recognised yet.")) color="-exact-secondary-label" testId="live-hint"
 
-              if e.name == "new" or e.name == "edit"
+              if e.name == "new" or e.name == "edit" or e.name == "batchPhoto"
                 // A pushed screen, not a sheet: Exact's web sheet grows with its content instead
                 // of scrolling, which would put Save off a short window. Back cancels.
                 column navigationKey=`${e.id}` navigationScroll="new-form" position="absolute" inset=0
                   header display="flex" flex-wrap="wrap" align-items="center" gap=8 padding="8px 16px"
-                    text (e.name == "edit" ? "Edit Observation" : "New Observation") role="heading" aria-level=2 flex=1
+                    text (e.name == "edit" ? "Edit Observation" : (e.name == "batchPhoto" ? "Batch Photo" : "New Observation")) role="heading" aria-level=2 flex=1
+                    if e.name == "batchPhoto"
+                      button press=doneBatchPhoto buttonStyle="bordered-prominent" disabled=(not canDoneBatchPhoto) testId="batch-photo-done"
+                        text "Done"
                     if e.name == "edit"
                       button press=saveEdit buttonStyle="bordered-prominent" disabled=(not canUpdate) testId="edit-save"
                         text (pending(updated) ? "Saving…" : "Save")
-                    else
+                    if e.name == "new"
                       button press=saveNew buttonStyle="bordered-prominent" disabled=(not canSave) testId="new-save"
                         text (pending(created) ? "Saving…" : "Save")
                   list id="new-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
@@ -1530,40 +1601,51 @@ component App
                       section
                         row
                           text updateError color="-exact-system-red" flex=1 min-width=0 testId="edit-error"
-                    section
-                      header
-                        text "Photos"
-                      if e.name == "edit" and editPhotos.length > 0
-                        row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
-                          for p, n in editPhotos key=p.key
-                            column gap=4 align-items="center" testId=`edit-photo-item-${n}`
-                              button press=dropEditPhoto(p.key) aria-label=`Remove photo ${n + 1}` appearance="none" testId=`edit-photo-${n}`
-                                if p.thumb != ""
-                                  image p.thumb width=72 height=72 object-fit="cover" border-radius=8
+                    if e.name == "batchPhoto"
+                      section
+                        header
+                          text "Photo"
+                        for f in newFacts key=f.path
+                          row padding-top=8 padding-bottom=8
+                            if f.thumb != ""
+                              image f.thumb alt="" width="6rem" height="6rem" object-fit="cover" border-radius=8
+                        footer
+                          text (pending(newFacts) ? "Reading your photo…" : "Its date and place fill in below. Done keeps what you set for this photo.")
+                    else
+                      section
+                        header
+                          text "Photos"
+                        if e.name == "edit" and editPhotos.length > 0
+                          row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
+                            for p, n in editPhotos key=p.key
+                              column gap=4 align-items="center" testId=`edit-photo-item-${n}`
+                                button press=dropEditPhoto(p.key) aria-label=`Remove photo ${n + 1}` appearance="none" testId=`edit-photo-${n}`
+                                  if p.thumb != ""
+                                    image p.thumb width=72 height=72 object-fit="cover" border-radius=8
+                                  else
+                                    column width=72 height=72 border-radius=8 background-color="-exact-secondary-fill" justify-content="center" align-items="center"
+                                      image "symbol:photo" color="-exact-secondary-label"
+                                if editPhotos.length > 1
+                                  row gap=4
+                                    button press=moveEditPhoto(n - 1) disabled=(n == 0) aria-label=`Move photo ${n + 1} earlier` testId=`edit-photo-earlier-${n}`
+                                      image "symbol:back"
+                                    button press=moveEditPhoto(n) disabled=(n == editPhotos.length - 1) aria-label=`Move photo ${n + 1} later` testId=`edit-photo-later-${n}`
+                                      image "symbol:forward-chevron"
+                        if e.name != "edit" and newFacts.length > 0
+                          row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
+                            for f, n in newFacts key=f.path
+                              button press=removePhoto(f.path) aria-label=`Remove photo ${n + 1}` appearance="none" testId=`new-photo-${n}`
+                                if f.thumb != ""
+                                  image f.thumb width=72 height=72 object-fit="cover" border-radius=8
                                 else
                                   column width=72 height=72 border-radius=8 background-color="-exact-secondary-fill" justify-content="center" align-items="center"
                                     image "symbol:photo" color="-exact-secondary-label"
-                              if editPhotos.length > 1
-                                row gap=4
-                                  button press=moveEditPhoto(n - 1) disabled=(n == 0) aria-label=`Move photo ${n + 1} earlier` testId=`edit-photo-earlier-${n}`
-                                    image "symbol:back"
-                                  button press=moveEditPhoto(n) disabled=(n == editPhotos.length - 1) aria-label=`Move photo ${n + 1} later` testId=`edit-photo-later-${n}`
-                                    image "symbol:forward-chevron"
-                      if e.name != "edit" and newFacts.length > 0
-                        row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
-                          for f, n in newFacts key=f.path
-                            button press=removePhoto(f.path) aria-label=`Remove photo ${n + 1}` appearance="none" testId=`new-photo-${n}`
-                              if f.thumb != ""
-                                image f.thumb width=72 height=72 object-fit="cover" border-radius=8
-                              else
-                                column width=72 height=72 border-radius=8 background-color="-exact-secondary-fill" justify-content="center" align-items="center"
-                                  image "symbol:photo" color="-exact-secondary-label"
-                      row
-                        button press=choosePhotos testId="new-add-photos"
-                          text (newPhotos.length > 0 or (e.name == "edit" and editPhotos.length > 0) ? "Add More Photos" : "Add Photos")
-                        input type="file" accept="image/*" multiple=true id="new-photos" testId="new-photos" display="none" change=addPhotos
-                      footer
-                        text (pending(newFacts) ? "Reading your photos…" : (newPhotos.length > 0 or (e.name == "edit" and editPhotos.length > 0) ? "Tap a photo to remove it." : (e.name == "edit" ? "" : "The first photo’s date and place fill in below."))) testId="new-photos-note"
+                        row
+                          button press=choosePhotos testId="new-add-photos"
+                            text (newPhotos.length > 0 or (e.name == "edit" and editPhotos.length > 0) ? "Add More Photos" : "Add Photos")
+                          input type="file" accept="image/*" multiple=true id="new-photos" testId="new-photos" display="none" change=addPhotos
+                        footer
+                          text (pending(newFacts) ? "Reading your photos…" : (newPhotos.length > 0 or (e.name == "edit" and editPhotos.length > 0) ? "Tap a photo to remove it." : (e.name == "edit" ? "" : "The first photo’s date and place fill in below."))) testId="new-photos-note"
                     section
                       header
                         text "Species"
@@ -1650,51 +1732,54 @@ component App
                           button press=placeOnMap testId="new-place-on-map"
                             text "Place on a Map"
                       footer
-                        text (locateError != "" ? locateError : (newPlaced ? "Move the map to put the pin where you saw it." : (photoHasPlace ? "From the photo. Move the map to change it." : "A place is required."))) testId="new-place-note"
-                    section
-                      header
-                        text "Quantity"
-                      row flex-wrap="wrap" gap=8
-                        input type="text" value=newQuantity input=editQuantity placeholder="e.g. 1, 12, or 10–100" aria-label="Quantity"
-                          flex="1 1 8rem" min-width=0 testId="new-quantity"
-                        select value=newQuantityType change=pickQuantityType aria-label="Quantity type" testId="new-quantity-type"
-                          option "Individuals" value="individuals"
-                          option "Percent cover" value="percent-cover"
+                        text (locateError != "" ? locateError : (newPlaced ? "Move the map to put the pin where you saw it." : (photoHasPlace ? "From the photo. Move the map to change it." : (e.name == "batchPhoto" ? "No place yet: put it on the map, or place the batch at your location." : "A place is required.")))) testId="new-place-note"
+                    if e.name != "batchPhoto"
+                      section
+                        header
+                          text "Quantity"
+                        row flex-wrap="wrap" gap=8
+                          input type="text" value=newQuantity input=editQuantity placeholder="e.g. 1, 12, or 10–100" aria-label="Quantity"
+                            flex="1 1 8rem" min-width=0 testId="new-quantity"
+                          select value=newQuantityType change=pickQuantityType aria-label="Quantity type" testId="new-quantity-type"
+                            option "Individuals" value="individuals"
+                            option "Percent cover" value="percent-cover"
                     section
                       header
                         text "Notes"
                       row
                         textarea value=newNotes input=editNotes placeholder="What you noticed" aria-label="Notes" flex=1 min-width=0 testId="new-notes"
-                    section
-                      header
-                        text "Also Recorded On"
-                      for l, n in newLinks key=l
+                    if e.name != "batchPhoto"
+                      section
+                        header
+                          text "Also Recorded On"
+                        for l, n in newLinks key=l
+                          row gap=8 align-items="center"
+                            text l flex=1 min-width=0 overflow-wrap="break-word" testId=`new-link-${n}`
+                            button press=removeLink(l) aria-label=`Remove link ${n + 1}` testId=`new-link-remove-${n}`
+                              image "symbol:close"
                         row gap=8 align-items="center"
-                          text l flex=1 min-width=0 overflow-wrap="break-word" testId=`new-link-${n}`
-                          button press=removeLink(l) aria-label=`Remove link ${n + 1}` testId=`new-link-remove-${n}`
-                            image "symbol:close"
-                      row gap=8 align-items="center"
-                        input type="text" value=newLinkDraft input=editLinkDraft placeholder="https://www.inaturalist.org/observations/123456789"
-                          aria-label="Link to the same sighting elsewhere" flex=1 min-width=0 testId="new-link-draft"
-                        button press=addLink disabled=(not canAddLink) testId="new-link-add"
-                          text "Add"
-                      footer
-                        text (linkProblem != "" ? linkProblem : (newLinks.length >= 10 ? "At most 10 links." : "The same sighting on another site: an https:// or at:// link."))
-                          color=(linkProblem != "" ? "-exact-system-red" : "-exact-secondary-label") testId="new-link-note"
+                          input type="text" value=newLinkDraft input=editLinkDraft placeholder="https://www.inaturalist.org/observations/123456789"
+                            aria-label="Link to the same sighting elsewhere" flex=1 min-width=0 testId="new-link-draft"
+                          button press=addLink disabled=(not canAddLink) testId="new-link-add"
+                            text "Add"
+                        footer
+                          text (linkProblem != "" ? linkProblem : (newLinks.length >= 10 ? "At most 10 links." : "The same sighting on another site: an https:// or at:// link."))
+                            color=(linkProblem != "" ? "-exact-system-red" : "-exact-secondary-label") testId="new-link-note"
                     if inat.linked and e.name == "new"
                       section
                         row
                           text "Also post to iNaturalist" flex=1 min-width=0
                           input type="checkbox" checked=newCrosspost change=setNewCrosspost aria-label="Also post to iNaturalist" testId="new-crosspost"
-                    section
-                      header
-                        text "License"
-                      row flex-wrap="wrap" gap=8
-                        text (e.name == "edit" ? "Photos you add" : "Photos and record") flex=1
-                        select value=newLicenseShown change=pickNewLicense aria-label="License" testId="new-license"
-                          option "None" value=""
-                          for l in licenses key=l.value
-                            option l.label value=l.value
+                    if e.name != "batchPhoto"
+                      section
+                        header
+                          text "License"
+                        row flex-wrap="wrap" gap=8
+                          text (e.name == "edit" ? "Photos you add" : "Photos and record") flex=1
+                          select value=newLicenseShown change=pickNewLicense aria-label="License" testId="new-license"
+                            option "None" value=""
+                            for l in licenses key=l.value
+                              option l.label value=l.value
 
               if e.name == "identify"
                 column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll="identify-list" position="absolute" inset=0

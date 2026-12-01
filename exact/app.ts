@@ -1081,7 +1081,7 @@ const sources: Sources = {
 
   // Queue one observation per photo with a place: its own GPS, else `here`
   // when the person gave one. `taxa` entries are "path|name|rank|kingdom|label".
-  enqueueBatch: async ([paths, taxa, hereLat, hereLng, hereUncertainty, useHere, license, crosspost], store, storage) => {
+  enqueueBatch: async ([paths, edits, hereLat, hereLng, hereUncertainty, useHere, license, crosspost], store, storage) => {
     if (!kept(store)) return { ok: false, error: 'Sign in first.', queued: 0, skipped: 0 };
     const limit = await get<{ maxImageBytes: number }>('/api/user/upload-limit', store).then((l) => l.maxImageBytes, () => 1_000_000);
     const drafts = [];
@@ -1089,23 +1089,37 @@ const sources: Sources = {
     try {
       for (const path of paths) {
         const fact = await describe(path, store, storage);
-        const placed = fact.hasPlace || useHere;
-        if (!placed) {
+        // Its edit: a species from a guess or the form, and once the form is done, its date,
+        // place and notes in place of the photo's.
+        const edit = edits.find((e) => e.path === path);
+        const done = edit?.edited ?? false;
+        const own = done
+          ? { hasPlace: edit!.hasPlace, latitude: edit!.latShown, longitude: edit!.lngShown, uncertainty: edit!.uncertaintyShown }
+          : fact;
+        if (!own.hasPlace && !useHere) {
           skipped += 1;
           continue;
         }
-        const [, name = '', rank = '', kingdom = '', label = ''] = (taxa.find((t) => t.startsWith(`${path}|`)) ?? '').split('|');
+        const name = edit?.taxonName ?? '';
+        const rank = edit?.taxonRank ?? '';
+        const kingdom = edit?.taxonKingdom ?? '';
+        const notes = done ? edit!.notes.trim() : '';
+        // The form's date as it showed it; else the photo's clock in the zone it recorded,
+        // else this device's.
+        const eventDate = done
+          ? (edit!.dateShown ? eventDateOf(edit!.dateShown, edit!.endDate, edit!.zoneSent) : '')
+          : (fact.takenAt ? eventDateOf(fact.takenAt, '', fact.offset) : '');
         drafts.push({
-          title: label || name || 'Unidentified',
+          title: edit?.taxonLabel || name || 'Unidentified',
           thumb: fact.thumb,
           jpegs: [await shrunk(await asJpeg(path, store, storage), 'upload', 4000, limit, storage)],
           body: {
-            latitude: fact.hasPlace ? fact.latitude : hereLat,
-            longitude: fact.hasPlace ? fact.longitude : hereLng,
-            ...((fact.hasPlace ? fact.uncertainty : hereUncertainty) > 0
-              ? { coordinateUncertaintyInMeters: Math.round(fact.hasPlace ? fact.uncertainty : hereUncertainty) } : {}),
-            // The photo's clock in the zone it recorded, else this device's.
-            ...(fact.takenAt ? { eventDate: eventDateOf(fact.takenAt, '', fact.offset) } : {}),
+            latitude: own.hasPlace ? own.latitude : hereLat,
+            longitude: own.hasPlace ? own.longitude : hereLng,
+            ...((own.hasPlace ? own.uncertainty : hereUncertainty) > 0
+              ? { coordinateUncertaintyInMeters: Math.round(own.hasPlace ? own.uncertainty : hereUncertainty) } : {}),
+            ...(eventDate ? { eventDate } : {}),
+            ...(notes ? { occurrenceRemarks: notes } : {}),
             ...(license ? { license } : {}),
             ...(crosspost ? { crosspostToInaturalist: true } : {}),
             ...(name ? { scientificName: name, ...(rank ? { taxonRank: rank } : {}), ...(kingdom ? { kingdom } : {}) } : {}),

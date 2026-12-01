@@ -879,6 +879,55 @@ test "a batch uploads one observation per placed photo"
   expect text "detail-title" == "Notophthalmus viridescens"
   expect text "detail-date" == "May 4, 2026 at 3:30 PM"
 
+test "a batch photo's species, date and notes are set in the New Observation form"
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  tap "tab-home"
+  clock data
+  tap "home-batch"
+  clock settle
+  tap "batch-add"
+  pick "batch-photos" "fixtures/photo-with-offset.jpg"
+  clock data
+  tap "batch-edit-0"
+  clock data
+  clock settle
+  // The form opens from the photo: its date and place, and the model's suggestions.
+  expect text "new-date" == "2026-05-04"
+  expect text "new-time" == "08:30"
+  expect tree missing "new-save"
+  tap "suggestion-0"
+  type "new-time" "09:15"
+  type "new-notes" "Crossing the trail after rain."
+  tap "batch-photo-done"
+  clock settle
+  expect text "batch-title-0" == "Eastern Newt · Notophthalmus viridescens"
+  // A time typed in the form is this device's (the run's UTC).
+  expect text "batch-facts-0" == "2026-05-04 09:15 · placed"
+  // Opened again, the form is as it was left.
+  tap "batch-edit-0"
+  clock data
+  clock settle
+  expect text "new-notes" == "Crossing the trail after rain."
+  expect text "new-taxon" == "Eastern Newt · Notophthalmus viridescens"
+  back
+  clock settle
+  tap "batch-upload"
+  clock data
+  clock settle
+  expect text "sent-note" == "1 observation uploaded."
+  tap "home-new1"
+  clock data
+  clock settle
+  expect text "detail-title" == "Notophthalmus viridescens"
+  expect text "detail-date" == "May 4, 2026 at 9:15 AM"
+  expect text "detail-remarks" == "Crossing the trail after rain."
+
 test "a batch photo no species is confident about offers the broader rank"
   at "/account"
   epoch "2026-11-09T23:00:00Z"
