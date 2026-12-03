@@ -321,6 +321,9 @@ jobs:
           key: exact-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
       - run: .github/scripts/retry.sh exact/deploy/setup-exact.sh
       - id: verify
+        # bash, not GitHub's default `bash -e`: -o pipefail, so verify's exit
+        # code (not tee's) decides the step.
+        shell: bash
         run: bun exact.mjs verify web --strict 2>&1 | tee verify.log
         working-directory: exact
         env:

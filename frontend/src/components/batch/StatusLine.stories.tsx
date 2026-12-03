@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import ErrorIcon from "@mui/icons-material/Error";
 import ScheduleIcon from "@mui/icons-material/Schedule";
+import { CircularProgress } from "@mui/material";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { captionIconSx, miniIconSx } from "../common/layoutSx";
 import { StatusLine } from "./StatusLine";
@@ -18,6 +19,20 @@ type Story = StoryObj<typeof meta>;
 
 /** Waiting to upload on a desktop batch card: inherits the card's text color. */
 export const Queued: Story = {};
+
+/** Mid-upload row on the phone upload list, with a spinner as the glyph. */
+export const PhoneUploading: Story = {
+  args: {
+    icon: <CircularProgress size={14} color="inherit" />,
+    color: "primary.main",
+    children: "Uploading",
+  },
+};
+
+/** Bare bold label with no glyph, as on a desktop batch card mid-upload. */
+export const LabelOnly: Story = {
+  args: { icon: undefined, color: "primary.main", children: "Uploading" },
+};
 
 /** Upload finished on a desktop batch card. */
 export const Uploaded: Story = {

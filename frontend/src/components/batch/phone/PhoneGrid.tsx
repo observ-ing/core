@@ -38,7 +38,8 @@ import {
   tallRowMinHeight,
   touchTargetLarge,
 } from "../../common/layoutSx";
-import { shouldItalicizeTaxonName } from "../../common/TaxonLink";
+import { taxonNameFontStyle } from "../../common/TaxonLink";
+import { formTaxonRank } from "../../../lib/observationInput";
 import {
   canCombine,
   describeMissing,
@@ -94,9 +95,6 @@ function PhoneCard({
   const reading = isReading(observation);
   const missing = reading ? [] : missingFields(observation);
   const failed = observation.status === "failed";
-  const italic =
-    !!taxon.name &&
-    shouldItalicizeTaxonName(taxon.name, taxon.match?.rank ?? (taxon.rank || undefined));
 
   return (
     <Box
@@ -176,7 +174,7 @@ function PhoneCard({
                 noWrap
                 sx={{
                   fontWeight: taxon.name ? 600 : 400,
-                  fontStyle: italic ? "italic" : "normal",
+                  fontStyle: taxonNameFontStyle(taxon.name, formTaxonRank(taxon)),
                   color: taxon.name ? "text.primary" : "text.secondary",
                 }}
               >

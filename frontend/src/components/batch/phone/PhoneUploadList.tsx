@@ -25,8 +25,10 @@ import {
 } from "../../common/layoutSx";
 import { taxonNameFontStyle } from "../../common/TaxonLink";
 import { isReading, missingFields, type BatchObservation } from "../../../lib/batchUpload";
+import { formTaxonRank } from "../../../lib/observationInput";
 import { plural } from "../../../lib/utils";
 import { formatBatchDate } from "../BatchCard";
+import { StatusLine } from "../StatusLine";
 import { BottomBar } from "./PhoneStep";
 
 export interface PhoneUploadListProps {
@@ -54,16 +56,16 @@ function Thumbnail({ observation }: { observation: BatchObservation }) {
 }
 
 function Name({ observation }: { observation: BatchObservation }) {
-  const { name, match, rank } = observation.taxon;
+  const { taxon } = observation;
   return (
     <Typography
       noWrap
       sx={{
         fontWeight: 600,
-        fontStyle: taxonNameFontStyle(name, match?.rank ?? (rank || undefined)),
+        fontStyle: taxonNameFontStyle(taxon.name, formTaxonRank(taxon)),
       }}
     >
-      {name || "Unidentified"}
+      {taxon.name || "Unidentified"}
     </Typography>
   );
 }
@@ -132,23 +134,14 @@ export function PhoneUploadList({
                 </Typography>
               </Box>
               {o.status === "uploading" ? (
-                <Typography
-                  variant="body2"
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 0.75,
-                    fontWeight: 600,
-                    color: "primary.main",
-                  }}
+                <StatusLine
+                  icon={<CircularProgress size={14} color="inherit" />}
+                  color="primary.main"
                 >
-                  <CircularProgress size={14} color="inherit" />
                   Uploading
-                </Typography>
+                </StatusLine>
               ) : o.status === "failed" ? (
-                <Typography variant="body2" sx={{ fontWeight: 600, color: "error.main" }}>
-                  Failed
-                </Typography>
+                <StatusLine color="error.main">Failed</StatusLine>
               ) : (
                 <Typography variant="body2" sx={{ color: "text.secondary" }}>
                   Queued
