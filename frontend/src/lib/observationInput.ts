@@ -23,6 +23,14 @@ export interface FormTaxon {
   rank: string;
 }
 
+/**
+ * The identification's rank: the matched taxon's, else the one the user chose
+ * for free text, or `undefined` when neither is known.
+ */
+export function formTaxonRank(taxon: FormTaxon): string | undefined {
+  return taxon.match?.rank ?? (taxon.rank || undefined);
+}
+
 /** An offset in minutes east of UTC as EXIF and ISO 8601 write it, e.g. "-07:00". */
 export function formatUtcOffset(minutesEast: number): string {
   const abs = Math.abs(minutesEast);
