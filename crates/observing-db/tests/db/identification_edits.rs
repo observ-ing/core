@@ -6,6 +6,7 @@ use crate::common;
 
 use chrono::{TimeZone, Utc};
 use observing_db::identifications;
+use observing_db::taxon_key::TaxonKey;
 use observing_db::types::UpsertIdentificationParams;
 
 const URI: &str = "at://did:plc:bob/bio.lexicons.temp.v0-1.identification/r0";
@@ -31,7 +32,7 @@ fn identification(
     }
 }
 
-type Row = (String, Option<String>, Option<String>, Option<i64>);
+type Row = (String, Option<String>, Option<String>, Option<TaxonKey>);
 
 async fn row(pool: &sqlx::PgPool) -> Row {
     sqlx::query_as(
@@ -47,7 +48,7 @@ async fn row(pool: &sqlx::PgPool) -> Row {
 /// Stand-in for an observing-resolve-taxa pass.
 async fn resolve(pool: &sqlx::PgPool, key: i64) {
     sqlx::query("UPDATE identifications SET accepted_taxon_key = $1 WHERE uri = $2")
-        .bind(key)
+        .bind(TaxonKey::gbif(key))
         .bind(URI)
         .execute(pool)
         .await
@@ -102,6 +103,10 @@ async fn edit_keeping_name_and_kingdom_keeps_resolved_key() {
 
     let (_, rank, _, key) = row(&db.pool).await;
     assert_eq!(rank.as_deref(), Some("species"));
-    assert_eq!(key, Some(2879737), "unrelated edits keep the resolved key");
+    assert_eq!(
+        key,
+        Some(TaxonKey::gbif(2879737)),
+        "unrelated edits keep the resolved key"
+    );
     db.drop().await;
 }

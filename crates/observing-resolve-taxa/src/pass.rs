@@ -10,6 +10,7 @@
 
 use std::time::{Duration, Instant};
 
+use observing_db::taxon_key::TaxonKey;
 use observing_db::taxon_uri::{self, TaxonRef};
 use observing_db::taxonomy_resolver::{ResolveError, Resolver};
 use observing_taxonomy_gbif::GbifUpstream;
@@ -449,23 +450,28 @@ impl Tally {
     }
 }
 
-/// Resolve a single `taxon_id` URI to a GBIF usage key. GBIF URIs carry the
-/// key directly; iNaturalist / Wikidata URIs cross-walk to one through
+/// Resolve a single `taxon_id` URI to the key of its accepted taxon. GBIF URIs
+/// carry the key directly; iNaturalist / Wikidata URIs cross-walk to one through
 /// Wikidata's external-ID properties. Returns `Ok(None)` for an unrecognized
 /// URI, a missing cross-walk, or a key with no upstream match.
 async fn resolve_taxon_uri(
     uri: &str,
     resolver: &Resolver<'_, PgPool, GbifUpstream>,
     wikidata: &WikidataClient,
-) -> Result<Option<i64>, ResolveError> {
+) -> Result<Option<TaxonKey>, ResolveError> {
     let key = match taxon_uri::parse(uri) {
-        TaxonRef::Gbif(key) => key,
+        TaxonRef::Gbif(key) => TaxonKey::gbif(key),
+        // `taxa` only holds GBIF Backbone usages so far.
+        TaxonRef::Col(id) => {
+            warn!(uri = %uri, id = %id, "Catalogue of Life taxon_id not supported yet; skipping");
+            return Ok(None);
+        }
         TaxonRef::INaturalist(id) => {
             match wikidata
                 .gbif_key_for(WIKIDATA_INATURALIST_PROPERTY, &id)
                 .await
             {
-                Some(key) => key,
+                Some(key) => TaxonKey::gbif(key),
                 None => {
                     warn!(uri = %uri, "No GBIF cross-walk for iNaturalist taxon_id");
                     return Ok(None);
@@ -473,7 +479,7 @@ async fn resolve_taxon_uri(
             }
         }
         TaxonRef::Wikidata(qid) => match wikidata.gbif_key_for_entity(&qid).await {
-            Some(key) => key,
+            Some(key) => TaxonKey::gbif(key),
             None => {
                 warn!(uri = %uri, "No GBIF cross-walk for Wikidata taxon_id");
                 return Ok(None);
@@ -485,10 +491,10 @@ async fn resolve_taxon_uri(
         }
     };
 
-    match resolver.resolve_by_key(key).await? {
+    match resolver.resolve_by_key(&key).await? {
         Some(row) => Ok(Some(row.accepted_taxon_key.unwrap_or(row.taxon_key))),
         None => {
-            warn!(uri = %uri, key, "taxon_id key not found upstream");
+            warn!(uri = %uri, key = %key, "taxon_id key not found upstream");
             Ok(None)
         }
     }
@@ -555,7 +561,7 @@ mod tests {
     /// What the phases make of a recorded verbose GBIF response for `name`:
     /// whether the name phase keys it, and the key the named-ancestor phase
     /// would stamp.
-    fn phases_for(json: &str, name: &str, kingdom: Option<&str>) -> (bool, Option<i64>) {
+    fn phases_for(json: &str, name: &str, kingdom: Option<&str>) -> (bool, Option<TaxonKey>) {
         let m: NameUsageMatch = serde_json::from_str(json).unwrap();
         let by_name = !is_higher_rank_fallback(&m, name)
             || sole_accepted_alternative(m.clone(), name, kingdom).is_some();
@@ -578,7 +584,7 @@ mod tests {
             None,
         );
         assert!(!by_name);
-        assert_eq!(by_ancestor, Some(4359855));
+        assert_eq!(by_ancestor, Some(TaxonKey::gbif(4359855)));
     }
 
     #[test]
@@ -591,7 +597,7 @@ mod tests {
             Some("Plantae"),
         );
         assert!(!by_name);
-        assert_eq!(by_ancestor, Some(2879737));
+        assert_eq!(by_ancestor, Some(TaxonKey::gbif(2879737)));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 //! Backs the [`crate::taxonomy_resolver::Resolver`] orchestration layer.
 //! Pure SQL — no external taxonomy source dependency.
 
+use crate::taxon_key::TaxonKey;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Postgres, QueryBuilder};
@@ -11,30 +12,30 @@ use sqlx::{FromRow, Postgres, QueryBuilder};
 /// `migrations/20260505100000_taxa_cache.sql`.
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, PartialEq)]
 pub struct TaxonRow {
-    pub taxon_key: i64,
+    pub taxon_key: TaxonKey,
     pub scientific_name: String,
     pub authorship: Option<String>,
     pub rank: String,
     pub status: String,
-    pub accepted_taxon_key: Option<i64>,
-    pub parent_key: Option<i64>,
+    pub accepted_taxon_key: Option<TaxonKey>,
+    pub parent_key: Option<TaxonKey>,
 
     pub kingdom: Option<String>,
-    pub kingdom_key: Option<i64>,
+    pub kingdom_key: Option<TaxonKey>,
     pub phylum: Option<String>,
-    pub phylum_key: Option<i64>,
+    pub phylum_key: Option<TaxonKey>,
     pub class: Option<String>,
-    pub class_key: Option<i64>,
+    pub class_key: Option<TaxonKey>,
     #[sqlx(rename = "order")]
     #[serde(rename = "order")]
     pub order_: Option<String>,
-    pub order_key: Option<i64>,
+    pub order_key: Option<TaxonKey>,
     pub family: Option<String>,
-    pub family_key: Option<i64>,
+    pub family_key: Option<TaxonKey>,
     pub genus: Option<String>,
-    pub genus_key: Option<i64>,
+    pub genus_key: Option<TaxonKey>,
     pub species: Option<String>,
-    pub species_key: Option<i64>,
+    pub species_key: Option<TaxonKey>,
 
     pub vernacular_name: Option<String>,
     pub extinct: Option<bool>,
@@ -49,10 +50,10 @@ const SELECT_COLUMNS: &str = r#"taxon_key, scientific_name, authorship, rank, st
     species, species_key,
     vernacular_name, extinct, fetched_at, source"#;
 
-/// Look up a single row by GBIF usageKey.
+/// Look up a single row by key.
 pub async fn get_by_key(
     executor: impl sqlx::PgExecutor<'_>,
-    taxon_key: i64,
+    taxon_key: &TaxonKey,
 ) -> Result<Option<TaxonRow>, sqlx::Error> {
     let sql = format!("SELECT {SELECT_COLUMNS} FROM taxa WHERE taxon_key = $1");
     // `sql` interpolates only the static `SELECT_COLUMNS` const; the key is bound.
@@ -67,7 +68,8 @@ pub async fn get_by_key(
 ///
 /// When multiple rows match (e.g. an accepted taxon plus a synonym sharing
 /// the same name) the accepted one wins; ties beyond that fall back to the
-/// lowest taxon_key for determinism.
+/// shortest, then lowest, taxon_key for determinism, which orders keys with
+/// the same prefix numerically (`gbif:99` before `gbif:100`).
 pub async fn get_by_name(
     executor: impl sqlx::PgExecutor<'_>,
     scientific_name: &str,
@@ -78,7 +80,7 @@ pub async fn get_by_name(
            FROM taxa
            WHERE LOWER(scientific_name) = LOWER($1)
              AND ($2::text IS NULL OR kingdom = $2)
-           ORDER BY (status = 'ACCEPTED') DESC, taxon_key ASC
+           ORDER BY (status = 'ACCEPTED') DESC, LENGTH(taxon_key) ASC, taxon_key ASC
            LIMIT 1"#
     );
     // `sql` interpolates only the static `SELECT_COLUMNS` const; values are bound.
@@ -106,10 +108,10 @@ pub async fn upsert_many(
         return Ok(());
     }
 
-    let mut by_key: std::collections::HashMap<i64, &TaxonRow> =
+    let mut by_key: std::collections::HashMap<&TaxonKey, &TaxonRow> =
         std::collections::HashMap::with_capacity(rows.len());
     for row in rows {
-        by_key.insert(row.taxon_key, row);
+        by_key.insert(&row.taxon_key, row);
     }
     let deduped: Vec<&TaxonRow> = by_key.into_values().collect();
 
@@ -124,27 +126,27 @@ pub async fn upsert_many(
         ) "#,
     );
     qb.push_values(&deduped, |mut b, row| {
-        b.push_bind(row.taxon_key)
+        b.push_bind(&row.taxon_key)
             .push_bind(&row.scientific_name)
             .push_bind(&row.authorship)
             .push_bind(&row.rank)
             .push_bind(&row.status)
-            .push_bind(row.accepted_taxon_key)
-            .push_bind(row.parent_key)
+            .push_bind(&row.accepted_taxon_key)
+            .push_bind(&row.parent_key)
             .push_bind(&row.kingdom)
-            .push_bind(row.kingdom_key)
+            .push_bind(&row.kingdom_key)
             .push_bind(&row.phylum)
-            .push_bind(row.phylum_key)
+            .push_bind(&row.phylum_key)
             .push_bind(&row.class)
-            .push_bind(row.class_key)
+            .push_bind(&row.class_key)
             .push_bind(&row.order_)
-            .push_bind(row.order_key)
+            .push_bind(&row.order_key)
             .push_bind(&row.family)
-            .push_bind(row.family_key)
+            .push_bind(&row.family_key)
             .push_bind(&row.genus)
-            .push_bind(row.genus_key)
+            .push_bind(&row.genus_key)
             .push_bind(&row.species)
-            .push_bind(row.species_key)
+            .push_bind(&row.species_key)
             .push_bind(&row.vernacular_name)
             .push_bind(row.extinct)
             .push_bind(row.fetched_at)

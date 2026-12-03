@@ -7,6 +7,7 @@ use crate::common;
 
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use observing_db::taxa::{self, TaxonRow};
+use observing_db::taxon_key::TaxonKey;
 use observing_db::types::{
     ExploreFeedOptions, OccurrenceRow, UpsertIdentificationParams, UpsertOccurrenceParams,
 };
@@ -59,7 +60,7 @@ fn with_media(mut params: UpsertOccurrenceParams) -> UpsertOccurrenceParams {
 /// A resolved species in the `taxa` cache with its Linnaean ancestry.
 fn species(taxon_key: i64, name: &str, genus: &str, family: &str) -> TaxonRow {
     TaxonRow {
-        taxon_key,
+        taxon_key: TaxonKey::gbif(taxon_key),
         scientific_name: name.into(),
         authorship: None,
         rank: "SPECIES".into(),
@@ -79,7 +80,7 @@ fn species(taxon_key: i64, name: &str, genus: &str, family: &str) -> TaxonRow {
         genus: Some(genus.into()),
         genus_key: None,
         species: Some(name.into()),
-        species_key: Some(taxon_key),
+        species_key: Some(TaxonKey::gbif(taxon_key)),
         vernacular_name: None,
         extinct: None,
         fetched_at: Utc::now(),
@@ -106,7 +107,7 @@ async fn identify(pool: &sqlx::PgPool, occurrence: &UpsertOccurrenceParams, taxo
             taxon_id: None,
             date_identified: Utc::now(),
             kingdom: taxon.kingdom.clone(),
-            accepted_taxon_key: Some(taxon.taxon_key),
+            accepted_taxon_key: Some(taxon.taxon_key.clone()),
         },
     )
     .await

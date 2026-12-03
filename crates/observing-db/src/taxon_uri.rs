@@ -2,9 +2,10 @@
 //!
 //! Identification records carry an optional `taxonID` — a stable URI pointing
 //! at a taxon in some external authority (GBIF, iNaturalist, Wikidata, …).
-//! This module classifies the URI so the resolver can turn it into a GBIF
-//! `taxon_key`: GBIF URIs carry the key directly; iNaturalist / Wikidata URIs
-//! cross-walk to one via Wikidata's external-ID properties.
+//! This module classifies the URI so the resolver can turn it into a
+//! `taxon_key`: GBIF and Catalogue of Life URIs carry the id directly;
+//! iNaturalist / Wikidata URIs cross-walk to a GBIF key via Wikidata's
+//! external-ID properties.
 //!
 //! Pure and network-free — all the I/O lives in the caller.
 
@@ -13,6 +14,9 @@
 pub enum TaxonRef {
     /// GBIF backbone usage key (e.g. from `https://www.gbif.org/species/2880791`).
     Gbif(i64),
+    /// Catalogue of Life usage id (e.g. `7NFHZ`, from `col:7NFHZ` or
+    /// `https://www.gbif.org/taxon/7NFHZ`).
+    Col(String),
     /// iNaturalist taxon id (e.g. from `https://www.inaturalist.org/taxa/12345`).
     INaturalist(String),
     /// Wikidata entity id, including the leading `Q` (e.g. `Q158746`).
@@ -31,6 +35,15 @@ pub fn parse(uri: &str) -> TaxonRef {
         return match rest.parse::<i64>() {
             Ok(key) => TaxonRef::Gbif(key),
             Err(_) => TaxonRef::Unknown(uri.to_string()),
+        };
+    }
+
+    // `col:7NFHZ` shorthand.
+    if let Some(rest) = trimmed.strip_prefix("col:") {
+        return if is_col_id(rest) {
+            TaxonRef::Col(rest.to_string())
+        } else {
+            TaxonRef::Unknown(uri.to_string())
         };
     }
 
@@ -58,6 +71,18 @@ pub fn parse(uri: &str) -> TaxonRef {
             Ok(key) => TaxonRef::Gbif(key),
             Err(_) => TaxonRef::Unknown(uri.to_string()),
         },
+        // gbif.org's taxon pages show Catalogue of Life usages. COL ids can be
+        // all digits (Fagales is `384`), so a numeric id is ambiguous with a
+        // Backbone key and is left unrecognized.
+        "gbif.org" => match rest.strip_prefix("taxon/") {
+            Some(id) if is_col_id(id) && !id.chars().all(|c| c.is_ascii_digit()) => {
+                TaxonRef::Col(id.to_string())
+            }
+            _ => TaxonRef::Unknown(uri.to_string()),
+        },
+        "catalogueoflife.org" => col_id_after(rest, "data/taxon/", uri),
+        // ChecklistBank's `3LXR` is the latest COL eXtended Release.
+        "checklistbank.org" => col_id_after(rest, "dataset/3LXR/taxon/", uri),
         "api.gbif.org" if rest.contains("/species/") => match last.parse::<i64>() {
             Ok(key) => TaxonRef::Gbif(key),
             Err(_) => TaxonRef::Unknown(uri.to_string()),
@@ -82,6 +107,19 @@ pub fn parse(uri: &str) -> TaxonRef {
 }
 
 /// A Wikidata item id is `Q` followed by at least one digit.
+/// A Catalogue of Life usage id: a short run of ASCII letters and digits.
+fn is_col_id(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+/// The COL id that makes up the whole of `path` after `prefix`.
+fn col_id_after(path: &str, prefix: &str, uri: &str) -> TaxonRef {
+    match path.strip_prefix(prefix) {
+        Some(id) if is_col_id(id) => TaxonRef::Col(id.to_string()),
+        _ => TaxonRef::Unknown(uri.to_string()),
+    }
+}
+
 fn is_wikidata_qid(s: &str) -> bool {
     matches!(s.strip_prefix('Q'), Some(digits)
         if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()))
@@ -146,6 +184,38 @@ mod tests {
             parse("http://www.wikidata.org/entity/Q158746"),
             TaxonRef::Wikidata("Q158746".to_string())
         );
+    }
+
+    #[test]
+    fn parses_col_shorthand_and_urls() {
+        let col = TaxonRef::Col("7NFHZ".to_string());
+        assert_eq!(parse("col:7NFHZ"), col);
+        assert_eq!(parse("https://www.gbif.org/taxon/7NFHZ"), col);
+        assert_eq!(
+            parse("https://www.catalogueoflife.org/data/taxon/7NFHZ"),
+            col
+        );
+        assert_eq!(
+            parse("https://www.checklistbank.org/dataset/3LXR/taxon/7NFHZ/"),
+            col
+        );
+        // All-digit COL ids are fine where the source is unambiguous.
+        assert_eq!(parse("col:384"), TaxonRef::Col("384".to_string()));
+    }
+
+    #[test]
+    fn leaves_ambiguous_or_foreign_col_urls_unrecognized() {
+        for uri in [
+            // A numeric gbif.org/taxon id could be a COL id or a Backbone key.
+            "https://www.gbif.org/taxon/2880791",
+            "https://www.gbif.org/taxon/7NFHZ/metrics",
+            // Another ChecklistBank dataset's ids aren't COL XR's.
+            "https://www.checklistbank.org/dataset/2017/taxon/7NFHZ",
+            "col:",
+            "col:7NF-HZ",
+        ] {
+            assert_eq!(parse(uri), TaxonRef::Unknown(uri.to_string()), "{uri}");
+        }
     }
 
     #[test]

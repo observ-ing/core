@@ -1,4 +1,5 @@
 use crate::quality::QualitySelection;
+use crate::taxon_key::TaxonKey;
 use chrono::{DateTime, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -386,10 +387,10 @@ pub struct UpsertIdentificationParams {
     pub taxon_id: Option<String>,
     pub date_identified: DateTime<Utc>,
     pub kingdom: Option<String>,
-    /// Resolved GBIF taxon key for the consensus taxon. Populated by the
+    /// Resolved key of the accepted taxon. Populated by the
     /// taxonomy resolver before the upsert; downstream queries
     /// (community_ids matview, taxon-page filters) join on this.
-    pub accepted_taxon_key: Option<i64>,
+    pub accepted_taxon_key: Option<TaxonKey>,
 }
 
 /// Parameters for upserting a comment
