@@ -28,6 +28,7 @@ import { isReading, missingFields, type BatchObservation } from "../../../lib/ba
 import { formTaxonRank } from "../../../lib/observationInput";
 import { plural } from "../../../lib/utils";
 import { formatBatchDate } from "../BatchCard";
+import { StatusLine } from "../StatusLine";
 import { BottomBar } from "./PhoneStep";
 
 export interface PhoneUploadListProps {
@@ -133,23 +134,14 @@ export function PhoneUploadList({
                 </Typography>
               </Box>
               {o.status === "uploading" ? (
-                <Typography
-                  variant="body2"
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 0.75,
-                    fontWeight: 600,
-                    color: "primary.main",
-                  }}
+                <StatusLine
+                  icon={<CircularProgress size={14} color="inherit" />}
+                  color="primary.main"
                 >
-                  <CircularProgress size={14} color="inherit" />
                   Uploading
-                </Typography>
+                </StatusLine>
               ) : o.status === "failed" ? (
-                <Typography variant="body2" sx={{ fontWeight: 600, color: "error.main" }}>
-                  Failed
-                </Typography>
+                <StatusLine color="error.main">Failed</StatusLine>
               ) : (
                 <Typography variant="body2" sx={{ color: "text.secondary" }}>
                   Queued
