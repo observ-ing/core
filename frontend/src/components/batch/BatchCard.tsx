@@ -29,7 +29,8 @@ import {
   thumbnailFrameSx,
 } from "../common/layoutSx";
 import { InsertionBar } from "../common/InsertionBar";
-import { shouldItalicizeTaxonName } from "../common/TaxonLink";
+import { taxonNameFontStyle } from "../common/TaxonLink";
+import { formTaxonRank } from "../../lib/observationInput";
 import {
   describeMissing,
   isReading,
@@ -153,9 +154,6 @@ export function BatchCard({
   const missing = missingFields(observation);
   const multi = photos.length > 1;
   const failed = status === "failed";
-  const italicName =
-    !!taxon.name &&
-    shouldItalicizeTaxonName(taxon.name, taxon.match?.rank ?? (taxon.rank || undefined));
   const incomplete = !reading && missing.length > 0;
   const busy = reading || status === "uploading";
 
@@ -441,7 +439,7 @@ export function BatchCard({
               title={taxon.name || undefined}
               sx={{
                 fontWeight: 600,
-                fontStyle: italicName ? "italic" : "normal",
+                fontStyle: taxonNameFontStyle(taxon.name, formTaxonRank(taxon)),
                 color: taxon.name ? "text.primary" : "text.secondary",
               }}
             >

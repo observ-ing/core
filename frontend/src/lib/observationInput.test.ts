@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { browserUtcOffset, formatUtcOffset, taxonFields, toEventDate } from "./observationInput";
+import {
+  browserUtcOffset,
+  formTaxonRank,
+  formatUtcOffset,
+  taxonFields,
+  toEventDate,
+} from "./observationInput";
 
 describe("formatUtcOffset", () => {
   it("formats an offset in minutes east of UTC as ±HH:MM", () => {
@@ -55,5 +61,32 @@ describe("taxonFields", () => {
 
   it("sends nothing for a blank name", () => {
     expect(taxonFields({ name: "  ", match, kingdom: "Animalia", rank: "species" })).toEqual({});
+  });
+});
+
+describe("formTaxonRank", () => {
+  const match = {
+    id: "hippodamia",
+    taxonId: "gbif:2",
+    scientificName: "Hippodamia",
+    rank: "genus",
+  };
+
+  it("prefers the matched taxon's rank", () => {
+    expect(formTaxonRank({ name: "Hippodamia", match, kingdom: "", rank: "species" })).toBe(
+      "genus",
+    );
+  });
+
+  it("falls back to the chosen rank for free text", () => {
+    expect(
+      formTaxonRank({ name: "Hippodamia sp.", match: null, kingdom: "", rank: "species" }),
+    ).toBe("species");
+  });
+
+  it("is undefined when no rank is known", () => {
+    expect(
+      formTaxonRank({ name: "Hippodamia sp.", match: null, kingdom: "", rank: "" }),
+    ).toBeUndefined();
   });
 });

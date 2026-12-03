@@ -31,7 +31,7 @@ import {
   type BatchEdit,
   type BatchObservation,
 } from "../../../lib/batchUpload";
-import { browserUtcOffset } from "../../../lib/observationInput";
+import { browserUtcOffset, formTaxonRank } from "../../../lib/observationInput";
 import { formatCoordinate } from "../../../lib/utils";
 import { formatBatchDate } from "../BatchCard";
 import { CrosspostField, shared } from "../BatchEditor";
@@ -142,7 +142,7 @@ export function PhoneEditor({
   const name = shared(editing.map((o) => o.taxon.name.trim()));
   const identified = editing.filter((o) => o.taxon.name.trim()).length;
   const needsKingdom = editing.some((o) => missingFields(o).includes("kingdom"));
-  const rank = first.taxon.match?.rank ?? (first.taxon.rank || undefined);
+  const rank = formTaxonRank(first.taxon);
 
   // Date
   const date = shared(editing.map((o) => o.date));

@@ -86,7 +86,10 @@
     },
     "esbuild": "^0.28.1",
     "serialize-javascript": "^7.0.5",
-    "ejs": "^5.0.0"
+    "ejs": "^5.0.0",
+    "@capacitor/cli": {
+      "tar": "^8.0.5"
+    }
   },
   "engines": {
     "node": ">=26.0.0"
