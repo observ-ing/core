@@ -25,6 +25,7 @@ import {
 } from "../../common/layoutSx";
 import { taxonNameFontStyle } from "../../common/TaxonLink";
 import { isReading, missingFields, type BatchObservation } from "../../../lib/batchUpload";
+import { formTaxonRank } from "../../../lib/observationInput";
 import { plural } from "../../../lib/utils";
 import { formatBatchDate } from "../BatchCard";
 import { BottomBar } from "./PhoneStep";
@@ -54,16 +55,16 @@ function Thumbnail({ observation }: { observation: BatchObservation }) {
 }
 
 function Name({ observation }: { observation: BatchObservation }) {
-  const { name, match, rank } = observation.taxon;
+  const { taxon } = observation;
   return (
     <Typography
       noWrap
       sx={{
         fontWeight: 600,
-        fontStyle: taxonNameFontStyle(name, match?.rank ?? (rank || undefined)),
+        fontStyle: taxonNameFontStyle(taxon.name, formTaxonRank(taxon)),
       }}
     >
-      {name || "Unidentified"}
+      {taxon.name || "Unidentified"}
     </Typography>
   );
 }

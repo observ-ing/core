@@ -44,6 +44,7 @@ import { submitObservation } from "../../services/api";
 import { makeTombstoneOccurrence, prependOccurrence } from "../../lib/query/occurrenceCache";
 import { useInatAccount, useMaxPhotoSize, useUserPreferences } from "../../lib/query/hooks";
 import { defaultCrosspost } from "../../lib/crosspost";
+import { formTaxonRank } from "../../lib/observationInput";
 import { useToast } from "../../hooks/useToast";
 import { usePageTitle } from "../../hooks/usePageTitle";
 import { useBatchLayout } from "../../hooks/useBatchLayout";
@@ -414,7 +415,7 @@ export function BatchUploadPage() {
               eventDate: input.eventDate,
               scientificName: input.scientificName,
               kingdom: input.kingdom,
-              rank: observation.taxon.match?.rank ?? (observation.taxon.rank || undefined),
+              rank: formTaxonRank(observation.taxon),
               imageUrls: observation.photos.map((p) => p.previewUrl),
               license,
               occurrenceRemarks: input.occurrenceRemarks,
