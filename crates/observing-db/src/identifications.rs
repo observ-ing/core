@@ -59,7 +59,7 @@ pub async fn upsert(pool: &PgPool, p: &UpsertIdentificationParams) -> Result<(),
     .bind(&p.taxon_id)
     .bind(p.date_identified)
     .bind(&p.kingdom)
-    .bind(p.accepted_taxon_key)
+    .bind(&p.accepted_taxon_key)
     .execute(pool)
     .await?;
 

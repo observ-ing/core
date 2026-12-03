@@ -11,6 +11,7 @@
 //! `sqlx::PgPool` (provided in this module).
 
 use crate::taxa::{self, TaxonRow};
+use crate::taxon_key::TaxonKey;
 use std::fmt;
 
 /// Errors surfaced by the resolver.
@@ -47,7 +48,7 @@ impl From<sqlx::Error> for ResolveError {
 /// ancestors come along so the cache is warmed in one shot.
 #[derive(Debug, Clone)]
 pub struct UpstreamMatch {
-    pub target_key: i64,
+    pub target_key: TaxonKey,
     pub rows: Vec<TaxonRow>,
 }
 
@@ -71,7 +72,7 @@ pub trait TaxonomyUpstream {
 
     fn get_by_key(
         &self,
-        taxon_key: i64,
+        taxon_key: &TaxonKey,
     ) -> impl std::future::Future<Output = Result<Option<UpstreamMatch>, ResolveError>> + Send;
 }
 
@@ -85,7 +86,7 @@ pub trait TaxonomyCache {
 
     fn get_by_key(
         &self,
-        taxon_key: i64,
+        taxon_key: &TaxonKey,
     ) -> impl std::future::Future<Output = Result<Option<TaxonRow>, sqlx::Error>> + Send;
 
     fn upsert_many(
@@ -104,7 +105,7 @@ impl TaxonomyCache for sqlx::PgPool {
         taxa::get_by_name(self, scientific_name, kingdom_hint).await
     }
 
-    async fn get_by_key(&self, taxon_key: i64) -> Result<Option<TaxonRow>, sqlx::Error> {
+    async fn get_by_key(&self, taxon_key: &TaxonKey) -> Result<Option<TaxonRow>, sqlx::Error> {
         taxa::get_by_key(self, taxon_key).await
     }
 
@@ -172,8 +173,11 @@ impl<'a, C: TaxonomyCache, U: TaxonomyUpstream> Resolver<'a, C, U> {
         Ok(m.rows.into_iter().find(|r| r.taxon_key == target_key))
     }
 
-    /// Resolve by GBIF usageKey.
-    pub async fn resolve_by_key(&self, taxon_key: i64) -> Result<Option<TaxonRow>, ResolveError> {
+    /// Resolve by taxon key.
+    pub async fn resolve_by_key(
+        &self,
+        taxon_key: &TaxonKey,
+    ) -> Result<Option<TaxonRow>, ResolveError> {
         if let Some(row) = self.cache.get_by_key(taxon_key).await? {
             return Ok(Some(row));
         }
@@ -194,12 +198,12 @@ mod tests {
 
     fn make_row(taxon_key: i64, name: &str, kingdom: Option<&str>, status: &str) -> TaxonRow {
         TaxonRow {
-            taxon_key,
+            taxon_key: TaxonKey::gbif(taxon_key),
             scientific_name: name.to_string(),
             authorship: None,
             rank: "species".to_string(),
             status: status.to_string(),
-            accepted_taxon_key: Some(taxon_key),
+            accepted_taxon_key: Some(TaxonKey::gbif(taxon_key)),
             parent_key: None,
             kingdom: kingdom.map(str::to_string),
             kingdom_key: None,
@@ -263,14 +267,17 @@ mod tests {
                     None => true,
                 })
                 .collect();
-            matches.sort_by_key(|r| (r.status != "ACCEPTED", r.taxon_key));
+            matches.sort_by_key(|r| {
+                let key = r.taxon_key.as_str();
+                (r.status != "ACCEPTED", key.len(), key.to_string())
+            });
             Ok(matches.into_iter().next().cloned())
         }
 
-        async fn get_by_key(&self, taxon_key: i64) -> Result<Option<TaxonRow>, sqlx::Error> {
+        async fn get_by_key(&self, taxon_key: &TaxonKey) -> Result<Option<TaxonRow>, sqlx::Error> {
             *self.lookup_calls.lock().unwrap() += 1;
             let rows = self.rows.lock().unwrap();
-            Ok(rows.iter().find(|r| r.taxon_key == taxon_key).cloned())
+            Ok(rows.iter().find(|r| &r.taxon_key == taxon_key).cloned())
         }
 
         async fn upsert_many(&self, rows: &[TaxonRow]) -> Result<(), sqlx::Error> {
@@ -292,7 +299,7 @@ mod tests {
     struct FakeUpstream {
         by_name: std::collections::HashMap<String, UpstreamMatch>,
         fallback_by_name: std::collections::HashMap<String, UpstreamMatch>,
-        by_key: std::collections::HashMap<i64, UpstreamMatch>,
+        by_key: std::collections::HashMap<TaxonKey, UpstreamMatch>,
         name_calls: Mutex<u32>,
         key_calls: Mutex<u32>,
         upstream_error: Option<String>,
@@ -329,12 +336,15 @@ mod tests {
             Ok(self.fallback_by_name.get(&name.to_lowercase()).cloned())
         }
 
-        async fn get_by_key(&self, taxon_key: i64) -> Result<Option<UpstreamMatch>, ResolveError> {
+        async fn get_by_key(
+            &self,
+            taxon_key: &TaxonKey,
+        ) -> Result<Option<UpstreamMatch>, ResolveError> {
             *self.key_calls.lock().unwrap() += 1;
             if let Some(err) = &self.upstream_error {
                 return Err(ResolveError::Upstream(err.clone()));
             }
-            Ok(self.by_key.get(&taxon_key).cloned())
+            Ok(self.by_key.get(taxon_key).cloned())
         }
     }
 
@@ -355,7 +365,7 @@ mod tests {
             .unwrap()
             .unwrap();
 
-        assert_eq!(row.taxon_key, 1);
+        assert_eq!(row.taxon_key, TaxonKey::gbif(1));
         assert_eq!(upstream.name_calls(), 0);
         assert_eq!(cache.upserts(), 0);
     }
@@ -369,7 +379,7 @@ mod tests {
         upstream.by_name.insert(
             "quercus alba".to_string(),
             UpstreamMatch {
-                target_key: 1,
+                target_key: TaxonKey::gbif(1),
                 rows: vec![target.clone(), ancestor.clone()],
             },
         );
@@ -381,7 +391,7 @@ mod tests {
             .unwrap()
             .unwrap();
 
-        assert_eq!(row.taxon_key, 1);
+        assert_eq!(row.taxon_key, TaxonKey::gbif(1));
         // Ancestor written too so subsequent rank filters hit the cache.
         assert_eq!(cache.rows.lock().unwrap().len(), 2);
         assert_eq!(upstream.name_calls(), 1);
@@ -395,7 +405,7 @@ mod tests {
         upstream.by_name.insert(
             "quercus alba".to_string(),
             UpstreamMatch {
-                target_key: 1,
+                target_key: TaxonKey::gbif(1),
                 rows: vec![make_row(1, "Quercus alba", Some("Plantae"), "ACCEPTED")],
             },
         );
@@ -437,7 +447,7 @@ mod tests {
         upstream.fallback_by_name.insert(
             "bermudella angelensis".to_string(),
             UpstreamMatch {
-                target_key: 4359855,
+                target_key: TaxonKey::gbif(4359855),
                 rows: vec![genus],
             },
         );
@@ -455,7 +465,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(row.taxon_key, 4359855);
+        assert_eq!(row.taxon_key, TaxonKey::gbif(4359855));
         assert_eq!(cache.rows.lock().unwrap().len(), 1);
     }
 
@@ -465,8 +475,12 @@ mod tests {
         let upstream = FakeUpstream::default();
         let resolver = Resolver::new(&cache, &upstream);
 
-        let row = resolver.resolve_by_key(42).await.unwrap().unwrap();
-        assert_eq!(row.taxon_key, 42);
+        let row = resolver
+            .resolve_by_key(&TaxonKey::gbif(42))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.taxon_key, TaxonKey::gbif(42));
         assert_eq!(upstream.name_calls(), 0);
     }
 
@@ -477,9 +491,9 @@ mod tests {
         // accepted_taxon_key pointing at the accepted record. Callers that
         // want the accepted taxon recurse via resolve_by_key.
         let mut accepted = make_row(1, "Quercus robur", Some("Plantae"), "ACCEPTED");
-        accepted.accepted_taxon_key = Some(1);
+        accepted.accepted_taxon_key = Some(TaxonKey::gbif(1));
         let mut synonym = make_row(2, "Quercus pedunculata", Some("Plantae"), "SYNONYM");
-        synonym.accepted_taxon_key = Some(1);
+        synonym.accepted_taxon_key = Some(TaxonKey::gbif(1));
 
         let cache = FakeCache::seeded(vec![accepted, synonym]);
         let upstream = FakeUpstream::default();
@@ -491,9 +505,9 @@ mod tests {
             .unwrap()
             .unwrap();
 
-        assert_eq!(row.taxon_key, 2);
+        assert_eq!(row.taxon_key, TaxonKey::gbif(2));
         assert_eq!(row.status, "SYNONYM");
-        assert_eq!(row.accepted_taxon_key, Some(1));
+        assert_eq!(row.accepted_taxon_key, Some(TaxonKey::gbif(1)));
     }
 
     #[tokio::test]

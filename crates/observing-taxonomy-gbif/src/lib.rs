@@ -26,6 +26,7 @@ use gbif::checklistbank::{
 };
 use gbif::Uuid;
 use observing_db::taxa::TaxonRow;
+use observing_db::taxon_key::TaxonKey;
 use observing_db::taxonomy_resolver::{ResolveError, TaxonomyUpstream, UpstreamMatch};
 use std::collections::HashMap;
 
@@ -146,7 +147,14 @@ impl TaxonomyUpstream for GbifUpstream {
         Ok(m.and_then(|m| higher_rank_fallback(m, scientific_name)))
     }
 
-    async fn get_by_key(&self, taxon_key: i64) -> Result<Option<UpstreamMatch>, ResolveError> {
+    async fn get_by_key(
+        &self,
+        taxon_key: &TaxonKey,
+    ) -> Result<Option<UpstreamMatch>, ResolveError> {
+        // Only GBIF Backbone keys are ours to look up.
+        let Some(taxon_key) = taxon_key.as_gbif() else {
+            return Ok(None);
+        };
         // The v2 `/species/match` endpoint accepts a `usageKey` and returns the
         // same `NameUsageMatch` (usage + classification chain) as a name match,
         // so a by-key lookup reuses the exact response shape `match_name` does.
@@ -281,10 +289,10 @@ fn build_upstream_match(m: NameUsageMatch) -> Option<UpstreamMatch> {
         };
         // An accepted usage ends its chain with itself: that fills the
         // target's own column but isn't an ancestor.
-        if row.taxon_key == target_key {
+        if row.taxon_key.as_gbif() == Some(target_key) {
             continue;
         }
-        parent_key = Some(row.taxon_key);
+        parent_key = row.taxon_key.as_gbif();
         rows.push(row);
     }
 
@@ -296,7 +304,10 @@ fn build_upstream_match(m: NameUsageMatch) -> Option<UpstreamMatch> {
         target_key,
     ));
 
-    Some(UpstreamMatch { target_key, rows })
+    Some(UpstreamMatch {
+        target_key: TaxonKey::gbif(target_key),
+        rows,
+    })
 }
 
 /// Build an [`UpstreamMatch`] from a v1 name usage. v1 has no classification
@@ -378,7 +389,10 @@ fn build_upstream_match_from_usage(usage: &NameUsage) -> Option<UpstreamMatch> {
         &accumulated,
     ));
 
-    Some(UpstreamMatch { target_key, rows })
+    Some(UpstreamMatch {
+        target_key: TaxonKey::gbif(target_key),
+        rows,
+    })
 }
 
 /// Build a [`TaxonRow`] for one classification ancestor, also recording its
@@ -471,29 +485,30 @@ fn row_with_classification(
     let (family, family_key) = pick("family");
     let (genus, genus_key) = pick("genus");
     let (species, species_key) = pick("species");
+    let gbif = |key: Option<i64>| key.map(TaxonKey::gbif);
 
     TaxonRow {
-        taxon_key,
+        taxon_key: TaxonKey::gbif(taxon_key),
         scientific_name: scientific_name.to_string(),
         authorship: None,
         rank: rank.to_string(),
         status: status.to_string(),
-        accepted_taxon_key,
-        parent_key,
+        accepted_taxon_key: gbif(accepted_taxon_key),
+        parent_key: gbif(parent_key),
         kingdom,
-        kingdom_key,
+        kingdom_key: gbif(kingdom_key),
         phylum,
-        phylum_key,
+        phylum_key: gbif(phylum_key),
         class,
-        class_key,
+        class_key: gbif(class_key),
         order_,
-        order_key,
+        order_key: gbif(order_key),
         family,
-        family_key,
+        family_key: gbif(family_key),
         genus,
-        genus_key,
+        genus_key: gbif(genus_key),
         species,
-        species_key,
+        species_key: gbif(species_key),
         vernacular_name: None,
         extinct: None,
         fetched_at: Utc::now(),
@@ -530,18 +545,22 @@ mod tests {
         }));
 
         let upstream = build_upstream_match(m).expect("usage with key produces a match");
-        assert_eq!(upstream.target_key, 1);
+        assert_eq!(upstream.target_key, TaxonKey::gbif(1));
         assert_eq!(upstream.rows.len(), 7); // 6 ancestors + target
 
-        let target = upstream.rows.iter().find(|r| r.taxon_key == 1).unwrap();
+        let target = upstream
+            .rows
+            .iter()
+            .find(|r| r.taxon_key == TaxonKey::gbif(1))
+            .unwrap();
         assert_eq!(target.scientific_name, "Quercus alba");
         assert_eq!(target.rank, "species");
         assert_eq!(target.status, "ACCEPTED");
         assert_eq!(target.kingdom.as_deref(), Some("Plantae"));
-        assert_eq!(target.kingdom_key, Some(10));
+        assert_eq!(target.kingdom_key, Some(TaxonKey::gbif(10)));
         assert_eq!(target.family.as_deref(), Some("Fagaceae"));
         assert_eq!(target.genus.as_deref(), Some("Quercus"));
-        assert_eq!(target.parent_key, Some(60));
+        assert_eq!(target.parent_key, Some(TaxonKey::gbif(60)));
     }
 
     #[test]
@@ -556,18 +575,26 @@ mod tests {
         }));
 
         let upstream = build_upstream_match(m).unwrap();
-        let plantae = upstream.rows.iter().find(|r| r.taxon_key == 10).unwrap();
+        let plantae = upstream
+            .rows
+            .iter()
+            .find(|r| r.taxon_key == TaxonKey::gbif(10))
+            .unwrap();
         assert_eq!(plantae.rank, "kingdom");
         assert_eq!(plantae.kingdom.as_deref(), Some("Plantae"));
         assert!(plantae.family.is_none()); // no family below kingdom
         assert!(plantae.parent_key.is_none()); // root of the chain
 
-        let fagaceae = upstream.rows.iter().find(|r| r.taxon_key == 50).unwrap();
+        let fagaceae = upstream
+            .rows
+            .iter()
+            .find(|r| r.taxon_key == TaxonKey::gbif(50))
+            .unwrap();
         assert_eq!(fagaceae.rank, "family");
         assert_eq!(fagaceae.kingdom.as_deref(), Some("Plantae"));
         assert_eq!(fagaceae.family.as_deref(), Some("Fagaceae"));
         assert!(fagaceae.genus.is_none());
-        assert_eq!(fagaceae.parent_key, Some(10));
+        assert_eq!(fagaceae.parent_key, Some(TaxonKey::gbif(10)));
     }
 
     #[test]
@@ -581,7 +608,11 @@ mod tests {
         }));
 
         let upstream = build_upstream_match(m).unwrap();
-        let target = upstream.rows.iter().find(|r| r.taxon_key == 2).unwrap();
+        let target = upstream
+            .rows
+            .iter()
+            .find(|r| r.taxon_key == TaxonKey::gbif(2))
+            .unwrap();
         assert_eq!(target.status, "SYNONYM");
         assert!(target.accepted_taxon_key.is_none());
     }
@@ -644,7 +675,7 @@ mod tests {
         assert_eq!(key_of(&pick), Some("2437489"));
 
         let upstream = build_upstream_match(pick).unwrap();
-        assert_eq!(upstream.target_key, 2437489);
+        assert_eq!(upstream.target_key, TaxonKey::gbif(2437489));
     }
 
     #[test]
@@ -700,7 +731,7 @@ mod tests {
         assert!(sole_accepted_alternative(m.clone(), "Bermudella angelensis", None).is_none());
 
         let fallback = higher_rank_fallback(m, "Bermudella angelensis").unwrap();
-        assert_eq!(fallback.target_key, 4359855);
+        assert_eq!(fallback.target_key, TaxonKey::gbif(4359855));
         let genus = fallback
             .rows
             .iter()
@@ -734,7 +765,11 @@ mod tests {
         let upstream = build_upstream_match(m).unwrap();
         // Plantae + target only; the keyless phylum is skipped.
         assert_eq!(upstream.rows.len(), 2);
-        let target = upstream.rows.iter().find(|r| r.taxon_key == 1).unwrap();
+        let target = upstream
+            .rows
+            .iter()
+            .find(|r| r.taxon_key == TaxonKey::gbif(1))
+            .unwrap();
         assert!(target.phylum.is_none());
     }
 
@@ -763,44 +798,54 @@ mod tests {
         )));
         let upstream = build_upstream_match(m).expect("v2 usage");
 
-        let keys: Vec<i64> = upstream.rows.iter().map(|r| r.taxon_key).collect();
+        let keys: Vec<i64> = upstream
+            .rows
+            .iter()
+            .map(|r| r.taxon_key.as_gbif().unwrap())
+            .collect();
         assert_eq!(keys, vec![1, 44, 212, 729, 5264, 2492321, 5231190]);
 
         let target = upstream.rows.last().unwrap();
         assert_eq!(target.scientific_name, "Passer domesticus");
         assert_eq!(target.rank, "species");
-        assert_eq!(target.parent_key, Some(2492321));
-        assert_eq!(target.genus_key, Some(2492321));
+        assert_eq!(target.parent_key, Some(TaxonKey::gbif(2492321)));
+        assert_eq!(target.genus_key, Some(TaxonKey::gbif(2492321)));
         assert_eq!(target.species.as_deref(), Some("Passer domesticus"));
-        assert_eq!(target.species_key, Some(5231190));
+        assert_eq!(target.species_key, Some(TaxonKey::gbif(5231190)));
     }
 
     #[test]
     fn v1_superfamily_maps_to_its_ancestors_plus_target() {
         let usage = usage_from_json(recorded(include_str!("../fixtures/v1_species_1875.json")));
         let upstream = build_upstream_match_from_usage(&usage).expect("backbone usage");
-        assert_eq!(upstream.target_key, 1875);
+        assert_eq!(upstream.target_key, TaxonKey::gbif(1875));
 
-        let keys: Vec<i64> = upstream.rows.iter().map(|r| r.taxon_key).collect();
+        let keys: Vec<i64> = upstream
+            .rows
+            .iter()
+            .map(|r| r.taxon_key.as_gbif().unwrap())
+            .collect();
         assert_eq!(keys, vec![1, 54, 216, 797, 1875]);
 
         let target = upstream.rows.last().unwrap();
         assert_eq!(target.scientific_name, "Papilionoidea");
         assert_eq!(target.rank, "superfamily");
         assert_eq!(target.status, "ACCEPTED");
-        assert_eq!(target.accepted_taxon_key, Some(1875));
-        assert_eq!(target.parent_key, Some(797));
+        assert_eq!(target.accepted_taxon_key, Some(TaxonKey::gbif(1875)));
+        assert_eq!(target.parent_key, Some(TaxonKey::gbif(797)));
         assert_eq!(target.kingdom.as_deref(), Some("Animalia"));
         assert_eq!(target.class.as_deref(), Some("Insecta"));
-        assert_eq!(target.class_key, Some(216));
+        assert_eq!(target.class_key, Some(TaxonKey::gbif(216)));
         assert_eq!(target.order_.as_deref(), Some("Lepidoptera"));
-        assert_eq!(target.order_key, Some(797));
+        assert_eq!(target.order_key, Some(TaxonKey::gbif(797)));
         assert!(target.family.is_none());
 
         let lepidoptera = &upstream.rows[3];
         assert_eq!(lepidoptera.rank, "order");
-        assert_eq!(lepidoptera.parent_key, Some(216));
-        assert!(lepidoptera.order_key == Some(797) && lepidoptera.family_key.is_none());
+        assert_eq!(lepidoptera.parent_key, Some(TaxonKey::gbif(216)));
+        assert!(
+            lepidoptera.order_key == Some(TaxonKey::gbif(797)) && lepidoptera.family_key.is_none()
+        );
         assert!(upstream.rows[0].parent_key.is_none());
     }
 
@@ -811,18 +856,22 @@ mod tests {
         )));
         let upstream = build_upstream_match_from_usage(&usage).expect("backbone usage");
 
-        let keys: Vec<i64> = upstream.rows.iter().map(|r| r.taxon_key).collect();
+        let keys: Vec<i64> = upstream
+            .rows
+            .iter()
+            .map(|r| r.taxon_key.as_gbif().unwrap())
+            .collect();
         assert_eq!(keys, vec![1, 54, 216, 797, 5473, 1934338, 1934362]);
 
         let target = upstream.rows.last().unwrap();
         assert_eq!(target.scientific_name, "Apodemia mormo");
         assert_eq!(target.rank, "species");
         assert_eq!(target.status, "DOUBTFUL");
-        assert_eq!(target.accepted_taxon_key, Some(1934362));
-        assert_eq!(target.parent_key, Some(1934338));
+        assert_eq!(target.accepted_taxon_key, Some(TaxonKey::gbif(1934362)));
+        assert_eq!(target.parent_key, Some(TaxonKey::gbif(1934338)));
         assert_eq!(target.genus.as_deref(), Some("Apodemia"));
         assert_eq!(target.species.as_deref(), Some("Apodemia mormo"));
-        assert_eq!(target.species_key, Some(1934362));
+        assert_eq!(target.species_key, Some(TaxonKey::gbif(1934362)));
     }
 
     #[test]
@@ -843,8 +892,8 @@ mod tests {
         let upstream = build_upstream_match_from_usage(&usage).unwrap();
         let target = upstream.rows.last().unwrap();
         assert_eq!(target.status, "SYNONYM");
-        assert_eq!(target.accepted_taxon_key, Some(2878725));
-        assert_eq!(target.parent_key, Some(6));
+        assert_eq!(target.accepted_taxon_key, Some(TaxonKey::gbif(2878725)));
+        assert_eq!(target.parent_key, Some(TaxonKey::gbif(6)));
     }
 
     #[test]
@@ -878,6 +927,16 @@ mod tests {
         }
 
         #[tokio::test]
+        async fn a_key_from_another_source_is_not_looked_up() {
+            // No mocks mounted: any request would 404 and fail the lookup.
+            let server = MockServer::start().await;
+            let upstream = GbifUpstream::with_base_url(&server.uri());
+            let m = upstream.get_by_key(&TaxonKey::col("7NFHZ")).await.unwrap();
+            assert!(m.is_none());
+            assert!(server.received_requests().await.unwrap().is_empty());
+        }
+
+        #[tokio::test]
         async fn falls_back_to_v1_when_v2_has_no_usage() {
             let server = MockServer::start().await;
             mock_v2(
@@ -897,8 +956,12 @@ mod tests {
                 .await;
 
             let upstream = GbifUpstream::with_base_url(&server.uri());
-            let m = upstream.get_by_key(1875).await.unwrap().expect("v1 match");
-            assert_eq!(m.target_key, 1875);
+            let m = upstream
+                .get_by_key(&TaxonKey::gbif(1875))
+                .await
+                .unwrap()
+                .expect("v1 match");
+            assert_eq!(m.target_key, TaxonKey::gbif(1875));
             assert_eq!(m.rows.last().unwrap().rank, "superfamily");
         }
 
@@ -920,11 +983,11 @@ mod tests {
 
             let upstream = GbifUpstream::with_base_url(&server.uri());
             let m = upstream
-                .get_by_key(5231190)
+                .get_by_key(&TaxonKey::gbif(5231190))
                 .await
                 .unwrap()
                 .expect("v2 match");
-            assert_eq!(m.target_key, 5231190);
+            assert_eq!(m.target_key, TaxonKey::gbif(5231190));
         }
 
         #[tokio::test]
@@ -943,7 +1006,11 @@ mod tests {
                 .await;
 
             let upstream = GbifUpstream::with_base_url(&server.uri());
-            assert!(upstream.get_by_key(999999999).await.unwrap().is_none());
+            assert!(upstream
+                .get_by_key(&TaxonKey::gbif(999999999))
+                .await
+                .unwrap()
+                .is_none());
         }
 
         #[tokio::test]
@@ -962,7 +1029,10 @@ mod tests {
                 .await;
 
             let upstream = GbifUpstream::with_base_url(&server.uri());
-            let err = upstream.get_by_key(1875).await.unwrap_err();
+            let err = upstream
+                .get_by_key(&TaxonKey::gbif(1875))
+                .await
+                .unwrap_err();
             assert!(matches!(err, ResolveError::Upstream(_)));
         }
     }
