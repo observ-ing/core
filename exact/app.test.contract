@@ -262,7 +262,10 @@ test "the home feed asks a signed-out person to sign in"
   clock data
   tap "tab-home"
   clock data
-  expect text "home-signed-out" == "Sign in to see your home feed."
+  expect tree has "home-sign-in"
+  expect tree missing "home-live"
+  expect tree missing "home-batch"
+  expect tree missing "home-new-observation"
   tap "home-sign-in"
   clock settle
   expect tree has "handle"
@@ -286,7 +289,7 @@ test "signing in shows the account and the home feed; signing out ends both"
   expect tree has "handle"
   tap "tab-home"
   clock data
-  expect text "home-signed-out" == "Sign in to see your home feed."
+  expect tree has "home-sign-in"
 
 test "a session survives a relaunch"
   at "/account"
@@ -981,19 +984,19 @@ test "offline, a batch waits in the queue, survives a relaunch and uploads later
   expect tree missing "pending"
 
 // Live ID's camera is a held device request under Exact's test driver, which a
-// test can't answer, so only the way in is tested here.
-test "signed out, Live ID and Batch Upload open Account instead"
+// test can't answer, so only that its way in shows once signed in is tested here.
+test "Live ID and Batch Upload show in Home's bar once signed in"
+  at "/account"
   epoch "2026-11-09T23:00:00Z"
   clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
   tap "tab-home"
   clock data
-  tap "home-live"
-  clock settle
-  expect tree has "handle"
-  tap "tab-home"
-  tap "home-batch"
-  clock settle
-  expect tree has "handle"
+  expect tree has "home-live"
+  expect tree has "home-batch"
 
 // Phase 6: iNaturalist, against server.ts's fake (it approves at once).
 test "an iNaturalist account links, sets cross-posting, and unlinks after asking"
