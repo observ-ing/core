@@ -36,7 +36,12 @@ import { fullPageStatusSecondaryActionSx } from "../common/layoutSx";
 import { ProfileHeaderSkeleton } from "./ProfileHeaderSkeleton";
 import { ProfileIdentificationCardSkeleton } from "./ProfileIdentificationCardSkeleton";
 import { ProfileStat } from "./ProfileStat";
-import { PROFILE_HEADER_SX, PROFILE_AVATAR_SIZE, PROFILE_ID_CARD_HEADER_SX } from "./profileLayout";
+import {
+  PROFILE_HEADER_SX,
+  PROFILE_AVATAR_SIZE,
+  PROFILE_ID_CARD_HEADER_SX,
+  PROFILE_ID_CARD_ICON_SIZE,
+} from "./profileLayout";
 import { observationGridSx } from "../common/observationGridLayout";
 import { usePageTitle } from "../../hooks/usePageTitle";
 
@@ -201,7 +206,9 @@ export function ProfileView() {
                 sx={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "stretch" }}
               >
                 <Box sx={PROFILE_ID_CARD_HEADER_SX}>
-                  <FingerprintIcon sx={{ fontSize: 28, color: "secondary.main", mb: 1 }} />
+                  <FingerprintIcon
+                    sx={{ fontSize: PROFILE_ID_CARD_ICON_SIZE, color: "secondary.main", mb: 1 }}
+                  />
                   <Typography
                     variant="body2"
                     sx={{
