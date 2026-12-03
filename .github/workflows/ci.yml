@@ -111,7 +111,7 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - name: Install Playwright
-        run: npx playwright install --with-deps chromium
+        run: .github/scripts/retry.sh npx playwright install --with-deps chromium
       - run: npm run test:integration
       - uses: actions/upload-artifact@v4
         if: always()
@@ -147,6 +147,17 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Back off longer on Maven Central 429s
+        # Gradle retries 429s and 5xx itself, but only 3 times from 1s; Maven
+        # Central's rate limit outlasts that. 6 tries from 2s waits ~1 min.
+        run: |
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
+          cat >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" <<'EOF'
+          systemProp.org.gradle.internal.network.retry.max.attempts=6
+          systemProp.org.gradle.internal.network.retry.initial.backOff=2000
+          systemProp.org.gradle.internal.repository.max.retries=6
+          systemProp.org.gradle.internal.repository.initial.backoff=2000
+          EOF
       - run: npm ci
       - run: npm run build
         env:
@@ -181,7 +192,7 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - name: Install Playwright
-        run: npx playwright install --with-deps chromium
+        run: .github/scripts/retry.sh npx playwright install --with-deps chromium
       - run: npm run test:storybook
 
   storybook-build:
@@ -277,7 +288,7 @@ jobs:
       # The app's copies of the bindings, lexicons and hosting costs match the repo's.
       - run: bun sync.ts --check
         working-directory: exact
-      - run: exact/deploy/setup-exact.sh
+      - run: .github/scripts/retry.sh exact/deploy/setup-exact.sh
       # app.ts's local-time Date follows the machine's zone, which a test's
       # `time-zone` line doesn't set: the tests expect UTC (exact/README.md).
       - run: bun exact.mjs test
@@ -308,7 +319,7 @@ jobs:
             ~/.cache/ms-playwright
             exact/target
           key: exact-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
-      - run: exact/deploy/setup-exact.sh
+      - run: .github/scripts/retry.sh exact/deploy/setup-exact.sh
       - id: verify
         # bash, not GitHub's default `bash -e`: -o pipefail, so verify's exit
         # code (not tee's) decides the step.
@@ -352,6 +363,17 @@ jobs:
         with:
           packages: 'platforms;android-37.2 build-tools;37.0.0 ndk;27.1.12297006'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Back off longer on Maven Central 429s
+        # Gradle retries 429s and 5xx itself, but only 3 times from 1s; Maven
+        # Central's rate limit outlasts that. 6 tries from 2s waits ~1 min.
+        run: |
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
+          cat >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" <<'EOF'
+          systemProp.org.gradle.internal.network.retry.max.attempts=6
+          systemProp.org.gradle.internal.network.retry.initial.backOff=2000
+          systemProp.org.gradle.internal.repository.max.retries=6
+          systemProp.org.gradle.internal.repository.initial.backoff=2000
+          EOF
       - uses: actions/cache@v4
         with:
           path: |
@@ -362,7 +384,7 @@ jobs:
             ~/.cache/exact
             exact/target
           key: exact-android-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
-      - run: exact/deploy/setup-exact.sh android
+      - run: .github/scripts/retry.sh exact/deploy/setup-exact.sh android
       - run: bun "$HOME/src/exact/scripts/exact.mjs" setup --check --platform android
       - name: Build release APK
         working-directory: exact
@@ -400,7 +422,7 @@ jobs:
             ~/.cache/exact
             exact/target
           key: exact-ios-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
-      - run: exact/deploy/setup-exact.sh ios
+      - run: .github/scripts/retry.sh exact/deploy/setup-exact.sh ios
       - run: bun "$HOME/src/exact/scripts/exact.mjs" setup --check --platform ios
       - name: Build release simulator app
         working-directory: exact
@@ -437,7 +459,7 @@ jobs:
             ~/.cache/exact
             exact/target
           key: exact-macos-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
-      - run: exact/deploy/setup-exact.sh macos
+      - run: .github/scripts/retry.sh exact/deploy/setup-exact.sh macos
       - run: bun "$HOME/src/exact/scripts/exact.mjs" setup --check --platform macos
       - name: Build release Mac app
         working-directory: exact
@@ -519,7 +541,7 @@ jobs:
             ~/.cache/ms-playwright
             exact/target
           key: exact-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
-      - run: exact/deploy/setup-exact.sh
+      - run: .github/scripts/retry.sh exact/deploy/setup-exact.sh
       - run: WEB_ORIGIN=https://exact.observ.ing DOWNLOADS=https://github.com/${{ github.repository }}/releases/download/exact-latest exact/deploy/stage.sh exact-site
 
       - uses: docker/setup-buildx-action@v3
@@ -583,6 +605,8 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         env:
           RUSTUP_TOOLCHAIN: 1.85.0
+          # static.rust-lang.org times out now and then; rustup's default is 3.
+          RUSTUP_MAX_RETRIES: 8
 
   rust-clippy:
     runs-on: ubuntu-latest
@@ -676,7 +700,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install goat
         run: |
-          curl -fsSL -o goat.tar.gz "https://github.com/bluesky-social/goat/releases/download/v${GOAT_VERSION}/goat_Linux_x86_64.tar.gz"
+          curl -fsSL --retry 5 --retry-all-errors -o goat.tar.gz "https://github.com/bluesky-social/goat/releases/download/v${GOAT_VERSION}/goat_Linux_x86_64.tar.gz"
           echo "${GOAT_SHA256}  goat.tar.gz" | sha256sum -c -
           tar -xzf goat.tar.gz -C "$RUNNER_TEMP" goat
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
@@ -755,18 +779,19 @@ jobs:
         env:
           PC_VERSION: v1.116.0
         run: |
-          curl -fsSL "https://github.com/F1bonacc1/process-compose/releases/download/${PC_VERSION}/process-compose_linux_amd64.tar.gz" \
-            | tar -xz -C /tmp process-compose
+          curl -fsSL --retry 5 --retry-all-errors -o /tmp/process-compose.tar.gz \
+            "https://github.com/F1bonacc1/process-compose/releases/download/${PC_VERSION}/process-compose_linux_amd64.tar.gz"
+          tar -xzf /tmp/process-compose.tar.gz -C /tmp process-compose
           sudo install /tmp/process-compose /usr/local/bin/process-compose
           process-compose version
       - name: Install goat
         run: |
-          curl -fsSL -o goat.tar.gz "https://github.com/bluesky-social/goat/releases/download/v${GOAT_VERSION}/goat_Linux_x86_64.tar.gz"
+          curl -fsSL --retry 5 --retry-all-errors -o goat.tar.gz "https://github.com/bluesky-social/goat/releases/download/v${GOAT_VERSION}/goat_Linux_x86_64.tar.gz"
           echo "${GOAT_SHA256}  goat.tar.gz" | sha256sum -c -
           tar -xzf goat.tar.gz -C "$RUNNER_TEMP" goat
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Install Playwright
-        run: npx playwright install --with-deps chromium
+        run: .github/scripts/retry.sh npx playwright install --with-deps chromium
       - name: Cache @atproto/dev-env install
         uses: actions/cache@v4
         with:
