@@ -35,6 +35,12 @@ export const PROFILE_STAT_ROW_SX: SxProps<Theme> = {
 export const PROFILE_AVATAR_SIZE = 80;
 
 /**
+ * Glyph size of the icon atop an identification card header, shared between
+ * ProfileView's real cards and ProfileIdentificationCardSkeleton's circle.
+ */
+export const PROFILE_ID_CARD_ICON_SIZE = 28;
+
+/**
  * Identification card header block (icon/species over a tinted panel), shared
  * between ProfileView's real identification cards and their skeleton loader.
  */
