@@ -150,11 +150,12 @@ pub async fn require_auth(pool: &PgPool, headers: &HeaderMap) -> Result<AuthUser
 
 /// `Set-Cookie` value carrying a new session token.
 ///
-/// SameSite=None lets the cookie be sent on cross-site requests. Browsers
-/// require Secure for SameSite=None, so
-/// both are set only when serving over HTTPS (`secure`). In local dev both
-/// are omitted and the browser treats the cookie as default Lax, which is
-/// fine for same-origin use.
+/// SameSite=Lax: the browser sends the cookie on same-site requests
+/// (observ.ing and exact.observ.ing share a site) and on top-level GET
+/// navigations, which covers the OAuth and iNaturalist callbacks. Pages on
+/// other sites can't make it send the cookie with a POST, `fetch` or
+/// subresource. Secure is added when serving over HTTPS (`secure`); local dev
+/// runs on plain http.
 pub fn session_cookie(token: &str, secure: bool) -> String {
     format!(
         "{SESSION_COOKIE}={token}; HttpOnly; Path=/; Max-Age={SESSION_MAX_AGE_SECS}{}",
@@ -172,9 +173,9 @@ pub fn clear_cookie(name: &str, secure: bool) -> String {
 
 fn cookie_attrs(secure: bool) -> &'static str {
     if secure {
-        "; Secure; SameSite=None"
+        "; SameSite=Lax; Secure"
     } else {
-        ""
+        "; SameSite=Lax"
     }
 }
 
@@ -681,9 +682,12 @@ mod session_tests {
         let cookie = session_cookie("tok", true);
         assert_eq!(
             cookie,
-            format!("session=tok; HttpOnly; Path=/; Max-Age={SESSION_MAX_AGE_SECS}; Secure; SameSite=None")
+            format!("session=tok; HttpOnly; Path=/; Max-Age={SESSION_MAX_AGE_SECS}; SameSite=Lax; Secure")
         );
-        assert!(!session_cookie("tok", false).contains("Secure"));
+        assert_eq!(
+            session_cookie("tok", false),
+            format!("session=tok; HttpOnly; Path=/; Max-Age={SESSION_MAX_AGE_SECS}; SameSite=Lax")
+        );
     }
 
     #[test]
