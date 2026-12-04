@@ -45,8 +45,8 @@ pub struct Config {
     /// values with `INGESTER_DB_USER`/`INGESTER_DB_PASSWORD`. Only used with
     /// [`Self::task_routes`] on.
     pub ingester_database_url: Option<String>,
-    /// Checklist resolve-taxa passes resolve against (`TAXONOMY_SOURCE`:
-    /// `gbif`, the default, or `col`). An unknown value logs an error and
+    /// Checklist taxon search, validation, taxon pages and resolve-taxa
+    /// passes use (`TAXONOMY_SOURCE`: `gbif`, the default, or `col`). An unknown value logs an error and
     /// keeps GBIF, so a typo can't stop the worker.
     pub taxonomy_source: TaxonomySource,
 }

@@ -173,9 +173,13 @@ INAT_CLIENT_SECRET=<secret: INAT_CLIENT_SECRET>
 # INGESTER_DB_USER=ingester_runtime
 # INGESTER_DB_PASSWORD=<secret: observing-db-ingester-password>
 # (or INGESTER_DATABASE_URL=postgres://... locally)
-# Checklist resolution passes resolve against: gbif (default, the GBIF
-# Backbone) or col (Catalogue of Life, via ChecklistBank). A pass only stamps
-# keys of its own source.
+
+# Taxonomy checklist: gbif (default, the GBIF Backbone) or col (Catalogue of
+# Life eXtended Release, via ChecklistBank). Sets what taxon search,
+# identification validation and taxon pages use, and so which taxonIDs new
+# records get (GBIF species URIs, or catalogueoflife.org taxon URIs), as well
+# as what resolution passes resolve against; a pass only stamps keys of its
+# own source. Taxon pages for gbif:/col: ids work under either setting.
 # TAXONOMY_SOURCE=gbif
 
 # Media cache (in-process, served at /media/{blob,thumb}/{did}/{cid})

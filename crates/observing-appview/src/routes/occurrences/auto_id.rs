@@ -20,8 +20,8 @@ use crate::state::AppState;
 /// validation doesn't return a kingdom (e.g. genus-level names without a
 /// hint). `user_taxon_id` is the stable taxon URI from the user's GBIF
 /// autocomplete pick; it takes priority over the URI validation resolves,
-/// since the user's selection is the authoritative match. A GBIF URI is
-/// resolved by key rather than by name, so homonyms like "Anisoptera" (where
+/// since the user's selection is the authoritative match. A GBIF or COL URI
+/// is resolved by key rather than by name, so homonyms like "Anisoptera" (where
 /// GBIF's name match can only answer with a higher rank) keep the rank and
 /// kingdom of the taxon the user actually picked.
 /// Returns the record JSON value ready to be posted via the agent.
@@ -38,13 +38,14 @@ pub async fn build_identification_record(
     let mut kingdom = None;
     let mut taxon_id = user_taxon_id.map(str::to_owned);
 
-    let picked = match user_taxon_id.map(taxon_uri::parse) {
-        Some(TaxonRef::Gbif(key)) => state
-            .taxonomy
-            .get_by_id(&format!("gbif:{key}"))
-            .await
-            .unwrap_or(None),
+    let picked_id = match user_taxon_id.map(taxon_uri::parse) {
+        Some(TaxonRef::Gbif(key)) => Some(format!("gbif:{key}")),
+        Some(TaxonRef::Col(id)) => Some(format!("col:{id}")),
         _ => None,
+    };
+    let picked = match picked_id {
+        Some(id) => state.taxonomy.get_by_id(&id).await.unwrap_or(None),
+        None => None,
     };
 
     if let Some(detail) = picked {

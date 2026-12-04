@@ -3154,6 +3154,7 @@ dependencies = [
  "observing-resolve-taxa",
  "observing-species-id-protocol",
  "observing-tasks",
+ "observing-taxonomy-col",
  "observing-taxonomy-gbif",
  "pg-url-env",
  "reqwest 0.13.5",
@@ -6016,6 +6017,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "sparqling",
+ "tokio",
  "tracing",
 ]
 

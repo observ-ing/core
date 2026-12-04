@@ -119,7 +119,7 @@ async fn main() {
     let state = AppState {
         pool,
         resolver: Arc::new(atproto_identity::IdentityResolver::from_env()),
-        taxonomy: Arc::new(TaxonomyClient::new()),
+        taxonomy: Arc::new(TaxonomyClient::new(config.taxonomy_source)),
         species_id,
         species_id_live,
         service_status,
