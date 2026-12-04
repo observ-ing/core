@@ -131,48 +131,6 @@ jobs:
       - run: npm ci
       - run: npm run build
 
-  android-build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '26'
-          cache: 'npm'
-      - uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Back off longer on Maven Central 429s
-        # Gradle retries 429s and 5xx itself, but only 3 times from 1s; Maven
-        # Central's rate limit outlasts that. 6 tries from 2s waits ~1 min.
-        run: |
-          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
-          cat >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" <<'EOF'
-          systemProp.org.gradle.internal.network.retry.max.attempts=6
-          systemProp.org.gradle.internal.network.retry.initial.backOff=2000
-          systemProp.org.gradle.internal.repository.max.retries=6
-          systemProp.org.gradle.internal.repository.initial.backoff=2000
-          EOF
-      - run: npm ci
-      - run: npm run build
-        env:
-          VITE_API_URL: https://observ.ing
-      - run: npx cap add android
-      - run: npx cap sync android
-      - name: Build debug APK
-        working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 7
-
   storybook-coverage:
     runs-on: ubuntu-latest
     steps:
@@ -959,7 +917,7 @@ jobs:
             --region=$REGION \
             --allow-unauthenticated \
             --add-cloudsql-instances=$PROJECT_ID:$REGION:observing-db \
-            --set-env-vars="^|^DB_HOST=/cloudsql/$PROJECT_ID:$REGION:observing-db|DB_NAME=observing|DB_USER=appview_runtime|PUBLIC_URL=$PUBLIC_URL|SPECIES_ID_SERVICE_URL=${{ steps.urls.outputs.species_id }}|SPECIES_ID_LIVE_SERVICE_URL=${{ steps.urls.outputs.species_id_live }}|INGESTER_URL=$INGESTER_URL|GCP_PROJECT_ID=$PROJECT_ID|HIDDEN_DIDS=did:plc:jh6n3ntljfhhtr4jbvrm3k5b|ADMIN_DIDS=did:plc:vozr2os4b4sxrxr6opde5js5|CORS_ORIGINS=https://observ.ing,https://exact.observ.ing,https://localhost,capacitor://localhost|APP_REDIRECT_URIS=https://exact.observ.ing/.exact/auth/callback,ing.observ.exact:/oauth" \
+            --set-env-vars="^|^DB_HOST=/cloudsql/$PROJECT_ID:$REGION:observing-db|DB_NAME=observing|DB_USER=appview_runtime|PUBLIC_URL=$PUBLIC_URL|SPECIES_ID_SERVICE_URL=${{ steps.urls.outputs.species_id }}|SPECIES_ID_LIVE_SERVICE_URL=${{ steps.urls.outputs.species_id_live }}|INGESTER_URL=$INGESTER_URL|GCP_PROJECT_ID=$PROJECT_ID|HIDDEN_DIDS=did:plc:jh6n3ntljfhhtr4jbvrm3k5b|ADMIN_DIDS=did:plc:vozr2os4b4sxrxr6opde5js5|CORS_ORIGINS=https://observ.ing,https://exact.observ.ing|APP_REDIRECT_URIS=https://exact.observ.ing/.exact/auth/callback,ing.observ.exact:/oauth" \
             --set-secrets=DB_PASSWORD=observing-db-appview-password:latest,INAT_CLIENT_ID=INAT_CLIENT_ID:latest,INAT_CLIENT_SECRET=INAT_CLIENT_SECRET:latest \
             --format='value(status.url)')
           echo "url=$URL" >> $GITHUB_OUTPUT

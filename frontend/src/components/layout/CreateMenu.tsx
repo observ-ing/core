@@ -37,20 +37,17 @@ export function CreateMenu() {
         <Button startIcon={<Add />} onClick={primary.action} sx={{ ...headerCtaSx, px: 2 }}>
           Add observation
         </Button>
-        {/* With nothing else on offer (e.g. the native app), skip the arrow. */}
-        {others.length > 0 && (
-          <Button
-            id="create-menu-button"
-            aria-label="More create options"
-            aria-haspopup="menu"
-            aria-controls={open ? "create-menu" : undefined}
-            aria-expanded={open ? "true" : undefined}
-            onClick={() => setOpen((prev) => !prev)}
-            sx={{ ...headerCtaSx, px: 0.5, minWidth: 0 }}
-          >
-            <KeyboardArrowDown />
-          </Button>
-        )}
+        <Button
+          id="create-menu-button"
+          aria-label="More create options"
+          aria-haspopup="menu"
+          aria-controls={open ? "create-menu" : undefined}
+          aria-expanded={open ? "true" : undefined}
+          onClick={() => setOpen((prev) => !prev)}
+          sx={{ ...headerCtaSx, px: 0.5, minWidth: 0 }}
+        >
+          <KeyboardArrowDown />
+        </Button>
       </ButtonGroup>
       <Menu
         id="create-menu"

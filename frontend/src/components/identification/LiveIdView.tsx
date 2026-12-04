@@ -23,8 +23,7 @@ import { cornerPinSx, heroIconSx } from "../common/layoutSx";
 /**
  * Full-screen live camera identifier — point the camera at something and the
  * top species guess updates continuously (Seek-style), backed by the same
- * `/api/species-id` endpoint the upload flow uses. Web/PWA only for now; it
- * relies on `getUserMedia` rather than the native Capacitor camera.
+ * `/api/species-id` endpoint the upload flow uses. Relies on `getUserMedia`.
  */
 export function LiveIdView() {
   const navigate = useNavigate();

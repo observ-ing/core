@@ -37,7 +37,6 @@ import FileUploadIcon from "@mui/icons-material/FileUpload";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import SelectAllIcon from "@mui/icons-material/SelectAll";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
-import { Capacitor } from "@capacitor/core";
 import { useAppDispatch, useAppSelector } from "../../store";
 import { trackSubmission } from "../../store/pendingSlice";
 import { submitObservation } from "../../services/api";
@@ -69,7 +68,6 @@ import { readPhotoExif } from "../../lib/exif";
 import { isHeic } from "../../lib/heic";
 import { IMAGE_INPUT_ACCEPT, MAX_IMAGES, formatMegabytes } from "../../lib/imageSelection";
 import { DEFAULT_LICENSE } from "../../lib/licenses";
-import { pickPhotos } from "../../lib/photoPicker";
 import { warmSpeciesId } from "../../lib/speciesIdWarmup";
 import { fileToBase64, getErrorMessage, plural } from "../../lib/utils";
 import { BatchCard, KEEPS_SELECTION, type CardDropState } from "./BatchCard";
@@ -106,12 +104,8 @@ const NEW_OBSERVATION = "new";
 const draggedFileCount = (event: DragEvent) =>
   Array.from(event.dataTransfer.items).filter((item) => item.kind === "file").length;
 
-/**
- * Android browsers hand a picked photo over with its GPS position removed. The
- * app picks through a plugin that keeps it (see lib/photoPicker).
- */
-const stripsPhotoLocation = () =>
-  /Android/i.test(navigator.userAgent) && !Capacitor.isNativePlatform();
+/** Android browsers hand a picked photo over with its GPS position removed. */
+const stripsPhotoLocation = () => /Android/i.test(navigator.userAgent);
 
 let photoSeq = 0;
 
@@ -354,11 +348,6 @@ export function BatchUploadPage() {
 
   /** Open the photo picker, for new observations or for more photos of `target`. */
   const choosePhotos = (target?: BatchObservation) => {
-    if (Capacitor.isNativePlatform()) {
-      // The system picker strips GPS; the app's own keeps it.
-      void pickPhotos({ multiple: true }).then((files) => addFiles(files, target));
-      return;
-    }
     pickTargetRef.current = target;
     fileInputRef.current?.click();
   };

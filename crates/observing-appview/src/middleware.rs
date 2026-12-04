@@ -29,8 +29,7 @@ pub async fn security_headers(mut response: Response, is_production: bool) -> Re
 
 /// Which origins may make state-changing requests.
 ///
-/// The session cookie is `SameSite=None` (the Capacitor app calls us
-/// cross-site), so the browser attaches it to requests from any site. CORS
+/// The session cookie is `SameSite=None`, so the browser attaches it to requests from any site. CORS
 /// stops a cross-site page reading replies and blocks JSON bodies (they need
 /// a preflight), but a plain form or `fetch` with a "simple" body — e.g.
 /// `POST /oauth/logout`, or raw bytes to `/api/media/heic-to-jpeg` — still
@@ -86,7 +85,7 @@ impl OriginPolicy {
 
 /// `scheme://host[:port]` of a URL or origin, normalized (lowercase host,
 /// default port dropped), or `None` if it has no host. Built by hand rather
-/// than with `Url::origin`, which turns non-web schemes like `capacitor://`
+/// than with `Url::origin`, which turns non-web schemes like `app://`
 /// into an opaque `null` that would match every other such scheme.
 fn origin_of(url: &str) -> Option<String> {
     let url = Url::parse(url.trim()).ok()?;
@@ -276,7 +275,6 @@ mod tests {
             &[
                 "https://observ.ing".to_string(),
                 "https://exact.observ.ing".to_string(),
-                "capacitor://localhost".to_string(),
             ],
             Some("https://observ.ing/"),
         )
@@ -289,7 +287,6 @@ mod tests {
             "https://observ.ing",
             "https://OBSERV.ing:443",
             "https://exact.observ.ing",
-            "capacitor://localhost",
         ] {
             assert!(policy.allows(&headers(&[("origin", origin)])), "{origin}");
         }
