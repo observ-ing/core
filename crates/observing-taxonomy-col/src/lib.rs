@@ -1,5 +1,6 @@
 //! [`TaxonomyUpstream`] backed by the Catalogue of Life eXtended Release
-//! (COL XR), the checklist gbif.org now shows, through ChecklistBank's API.
+//! (COL XR), the checklist gbif.org now shows, through ChecklistBank's API
+//! (see [`api`], which the appview's taxonomy client uses too).
 //!
 //! COL XR has taxa the GBIF Backbone lacks (the woodlouse suborder
 //! Oniscidea, `7NFHZ`, is a snail genus in the Backbone). Its usage ids are
@@ -12,31 +13,18 @@
 //! classifications include ranks the `taxa` columns don't (domain,
 //! subphylum, suborder, …); those ancestors still get rows, and still
 //! chain through `parent_key`, but fill no rank column.
-//!
-//! Endpoints, all under `/dataset/3LXR` (the latest COL XR):
-//! - `match/nameusage?scientificName=…&kingdom=…`: name matching, with the
-//!   target's classification nearest-first. A synonym's classification
-//!   starts at its accepted taxon, and its `parentId` is that taxon.
-//! - `nameusage/{id}` + `taxon/{id}/classification`: lookup by id. The
-//!   classification is root-first and excludes the usage itself.
 
+pub mod api;
+
+use api::{ChecklistBank, MatchedUsage, NameMatch, RankedUsage};
 use chrono::Utc;
 use observing_db::taxa::TaxonRow;
 use observing_db::taxon_key::{self, TaxonKey};
 pub use observing_db::taxon_uri::col_taxon_uri;
 use observing_db::taxonomy_resolver::{ResolveError, TaxonomyUpstream, UpstreamMatch};
-use reqwest::{StatusCode, Url};
-use serde::de::DeserializeOwned;
-use serde::Deserialize;
 use std::collections::HashMap;
-use std::time::Duration;
 
-pub const CHECKLISTBANK_BASE_URL: &str = "https://api.checklistbank.org";
-
-/// ChecklistBank's alias for the latest COL eXtended Release.
-const COL_XR_DATASET: &str = "3LXR";
-
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
+pub use api::CHECKLISTBANK_BASE_URL;
 
 /// The ranks `taxa` denormalizes into columns.
 const RANK_COLUMNS: [&str; 7] = [
@@ -45,8 +33,7 @@ const RANK_COLUMNS: [&str; 7] = [
 
 /// Production [`TaxonomyUpstream`] over ChecklistBank's COL XR dataset.
 pub struct ColUpstream {
-    http: reqwest::Client,
-    dataset_url: Url,
+    api: ChecklistBank,
 }
 
 impl ColUpstream {
@@ -57,66 +44,9 @@ impl ColUpstream {
     /// Construct an upstream pointed at an arbitrary base URL. Production
     /// uses ChecklistBank; tests point it at a wiremock server.
     pub fn with_base_url(base_url: &str) -> Self {
-        let dataset_url = Url::parse(&format!(
-            "{}/dataset/{COL_XR_DATASET}/",
-            base_url.trim_end_matches('/')
-        ))
-        .expect("ChecklistBank base URL is a valid URL");
-        let http = reqwest::Client::builder()
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(concat!(
-                "observing-taxonomy-col/",
-                env!("CARGO_PKG_VERSION")
-            ))
-            .build()
-            .expect("reqwest client builds");
-        Self { http, dataset_url }
-    }
-
-    /// `match/nameusage` for a name, with an optional kingdom hint.
-    async fn request_match(
-        &self,
-        scientific_name: &str,
-        kingdom_hint: Option<&str>,
-    ) -> Result<Option<NameMatch>, ResolveError> {
-        let mut url = self.url(&["match", "nameusage"]);
-        url.query_pairs_mut()
-            .append_pair("scientificName", scientific_name);
-        if let Some(kingdom) = kingdom_hint {
-            url.query_pairs_mut().append_pair("kingdom", kingdom);
+        Self {
+            api: ChecklistBank::with_base_url(base_url),
         }
-        self.get(url).await
-    }
-
-    /// The dataset URL with `segments` appended, each percent-encoded.
-    fn url(&self, segments: &[&str]) -> Url {
-        let mut url = self.dataset_url.clone();
-        url.path_segments_mut()
-            .expect("dataset URL has a path")
-            .pop_if_empty()
-            .extend(segments);
-        url
-    }
-
-    /// GET `url` as JSON. `Ok(None)` on 404.
-    async fn get<T: DeserializeOwned>(&self, url: Url) -> Result<Option<T>, ResolveError> {
-        let response = self
-            .http
-            .get(url)
-            .send()
-            .await
-            .map_err(|e| ResolveError::Upstream(e.to_string()))?;
-        if response.status() == StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
-        let response = response
-            .error_for_status()
-            .map_err(|e| ResolveError::Upstream(e.to_string()))?;
-        response
-            .json()
-            .await
-            .map(Some)
-            .map_err(|e| ResolveError::Upstream(e.to_string()))
     }
 }
 
@@ -124,6 +54,10 @@ impl Default for ColUpstream {
     fn default() -> Self {
         Self::new()
     }
+}
+
+fn upstream_error(e: api::ApiError) -> ResolveError {
+    ResolveError::Upstream(e.0)
 }
 
 impl TaxonomyUpstream for ColUpstream {
@@ -136,7 +70,11 @@ impl TaxonomyUpstream for ColUpstream {
         scientific_name: &str,
         kingdom_hint: Option<&str>,
     ) -> Result<Option<UpstreamMatch>, ResolveError> {
-        let m = self.request_match(scientific_name, kingdom_hint).await?;
+        let m = self
+            .api
+            .match_name(scientific_name, kingdom_hint)
+            .await
+            .map_err(upstream_error)?;
         Ok(m.and_then(direct_match))
     }
 
@@ -145,7 +83,11 @@ impl TaxonomyUpstream for ColUpstream {
         scientific_name: &str,
         kingdom_hint: Option<&str>,
     ) -> Result<Option<UpstreamMatch>, ResolveError> {
-        let m = self.request_match(scientific_name, kingdom_hint).await?;
+        let m = self
+            .api
+            .match_name(scientific_name, kingdom_hint)
+            .await
+            .map_err(upstream_error)?;
         Ok(m.and_then(higher_rank_fallback))
     }
 
@@ -153,16 +95,13 @@ impl TaxonomyUpstream for ColUpstream {
         &self,
         taxon_key: &TaxonKey,
     ) -> Result<Option<UpstreamMatch>, ResolveError> {
-        let Some(id) = taxon_key.as_col().filter(|id| is_col_id(id)) else {
+        let Some(id) = taxon_key.as_col() else {
             return Ok(None);
         };
-        let Some(usage) = self.get::<NameUsage>(self.url(&["nameusage", id])).await? else {
+        let Some(usage) = self.api.name_usage(id).await.map_err(upstream_error)? else {
             return Ok(None);
         };
-        let classification: Vec<RankedUsage> = self
-            .get(self.url(&["taxon", id, "classification"]))
-            .await?
-            .unwrap_or_default();
+        let classification = self.api.classification(id).await.map_err(upstream_error)?;
         Ok(Some(build_upstream_match(
             &Usage {
                 id: &usage.id,
@@ -174,57 +113,6 @@ impl TaxonomyUpstream for ColUpstream {
             &classification,
         )))
     }
-}
-
-/// A COL usage id: ASCII letters and digits.
-fn is_col_id(id: &str) -> bool {
-    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric())
-}
-
-/// Response of `match/nameusage`.
-#[derive(Debug, Clone, Deserialize)]
-struct NameMatch {
-    /// `exact`, `variant`, `canonical`, `higherrank`, `ambiguous`, `none`, …
-    #[serde(rename = "type")]
-    match_type: String,
-    usage: Option<MatchedUsage>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-struct MatchedUsage {
-    id: String,
-    name: String,
-    authorship: Option<String>,
-    rank: Option<String>,
-    status: Option<String>,
-    /// Nearest-first: parent (or, for a synonym, accepted taxon) to root.
-    #[serde(default)]
-    classification: Vec<RankedUsage>,
-}
-
-/// One entry of a classification.
-#[derive(Debug, Clone, Deserialize)]
-struct RankedUsage {
-    id: String,
-    name: String,
-    authorship: Option<String>,
-    rank: Option<String>,
-}
-
-/// Response of `nameusage/{id}`.
-#[derive(Debug, Clone, Deserialize)]
-struct NameUsage {
-    id: String,
-    status: Option<String>,
-    name: Name,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Name {
-    scientific_name: String,
-    authorship: Option<String>,
-    rank: Option<String>,
 }
 
 /// The fields of a usage the rows need, whichever endpoint it came from.
@@ -248,27 +136,18 @@ impl<'a> From<&'a MatchedUsage> for Usage<'a> {
     }
 }
 
-/// A match for the name itself. ChecklistBank answers a name it lacks with
-/// the nearest ancestor it has (`higherrank`), which isn't one.
+/// A match for the name itself; see [`NameMatch::direct`].
 fn direct_match(m: NameMatch) -> Option<UpstreamMatch> {
-    if m.match_type == "higherrank" {
-        return None;
-    }
-    from_match(m)
+    m.direct().map(from_usage)
 }
 
-/// The ancestor ChecklistBank fell back to for a name it lacks, if it did.
+/// The ancestor ChecklistBank fell back to; see [`NameMatch::higher_rank`].
 fn higher_rank_fallback(m: NameMatch) -> Option<UpstreamMatch> {
-    if m.match_type != "higherrank" {
-        return None;
-    }
-    from_match(m)
+    m.higher_rank().map(from_usage)
 }
 
-fn from_match(m: NameMatch) -> Option<UpstreamMatch> {
-    let usage = m.usage?;
-    let root_first: Vec<RankedUsage> = usage.classification.iter().rev().cloned().collect();
-    Some(build_upstream_match(&Usage::from(&usage), &root_first))
+fn from_usage(usage: &MatchedUsage) -> UpstreamMatch {
+    build_upstream_match(&Usage::from(usage), &usage.root_first())
 }
 
 /// Rows for `target` and its root-first `classification`.

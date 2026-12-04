@@ -148,7 +148,7 @@ fn gbif_taxon_uri(key: u64) -> String {
 
 /// Build a path-based taxon identifier: "{kingdom}/{name}", or just
 /// "{name}" for kingdom-rank taxa.
-fn build_taxon_path(scientific_name: &str, rank: &str, kingdom: Option<&str>) -> String {
+pub(super) fn build_taxon_path(scientific_name: &str, rank: &str, kingdom: Option<&str>) -> String {
     if rank.eq_ignore_ascii_case("kingdom") {
         return scientific_name.to_string();
     }
@@ -635,6 +635,7 @@ impl GbifClient {
 
         let taxon_detail = TaxonDetail {
             id: build_taxon_path(resolved_name, &resolved_rank, data.kingdom.as_deref()),
+            taxon_id: Some(gbif_taxon_uri(data.key as u64)),
             scientific_name: resolved_name.to_string(),
             common_name,
             photo_url,
@@ -757,7 +758,7 @@ impl GbifClient {
     }
 
     /// Get conservation status for a taxon by matching its name.
-    async fn get_conservation_status(&self, name: &str) -> Option<ConservationStatus> {
+    pub(crate) async fn get_conservation_status(&self, name: &str) -> Option<ConservationStatus> {
         let gbif_match = self.match_name_raw(name, None).await.ok()??;
         let category = extract_iucn_status(&gbif_match)?;
         Some(ConservationStatus {
@@ -1100,7 +1101,7 @@ impl Default for GbifClient {
 
 /// How well a taxon's names match a search query, best first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum NameMatch {
+pub(super) enum NameMatch {
     /// A name is the query, ignoring case and spacing.
     Exact,
     /// A name contains the query.
@@ -1111,7 +1112,7 @@ enum NameMatch {
 }
 
 impl NameMatch {
-    fn of<'a>(query: &str, names: impl IntoIterator<Item = &'a str>) -> Self {
+    pub(super) fn of<'a>(query: &str, names: impl IntoIterator<Item = &'a str>) -> Self {
         let query = normalize_name(query);
         names
             .into_iter()
@@ -1165,7 +1166,7 @@ fn name_usage_names(usage: &NameUsage) -> impl Iterator<Item = &str> {
 }
 
 /// Ranks below species, as `TaxonResult::rank` spells them.
-fn is_infraspecific_rank(rank: &str) -> bool {
+pub(super) fn is_infraspecific_rank(rank: &str) -> bool {
     matches!(
         rank,
         "subspecies"

@@ -16,6 +16,8 @@ observing-lexicons = { path = "../observing-lexicons" }
 gbif = "0.1"
 # Shared reading of GBIF name matches (higher-rank fallbacks, homonyms)
 observing-taxonomy-gbif = { path = "../observing-taxonomy-gbif" }
+# Catalogue of Life (ChecklistBank) client, for TAXONOMY_SOURCE=col
+observing-taxonomy-col = { path = "../observing-taxonomy-col" }
 wikidata-client = { path = "../wikidata-client" }
 # Media cache (formerly observing-media-proxy)
 atproto-blob-resolver = { path = "../atproto-blob-resolver" }

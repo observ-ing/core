@@ -1,9 +1,10 @@
-//! Wikidata integration for taxon images and entity lookups via GBIF taxon IDs.
+//! Wikidata integration for taxon images, common names and entity lookups,
+//! via GBIF taxon IDs (P846) or Catalogue of Life IDs (P10585).
 //!
-//! Thin wrapper around `wikidata_client` that works with GBIF numeric keys.
+//! Thin wrapper around `wikidata_client`.
 
 use std::collections::HashMap;
-use wikidata_client::WikidataClient as Client;
+use wikidata_client::{TaxonEntity, WikidataClient as Client};
 
 /// Client for fetching taxon data from Wikidata using GBIF taxon IDs (property P846).
 pub struct WikidataClient {
@@ -36,6 +37,18 @@ impl WikidataClient {
             .into_iter()
             .filter_map(|(k, v)| k.parse::<u64>().ok().map(|id| (id, v)))
             .collect()
+    }
+
+    /// Wikidata's items for Catalogue of Life taxon ids (P10585), by id,
+    /// with images rendered at `thumbnail_width` pixels.
+    pub async fn get_taxa_for_col_ids(
+        &self,
+        ids: &[&str],
+        thumbnail_width: u32,
+    ) -> HashMap<String, TaxonEntity> {
+        self.client
+            .get_taxa_by_property("P10585", ids, thumbnail_width)
+            .await
     }
 
     /// Get the Wikidata entity URL for a GBIF taxon ID.

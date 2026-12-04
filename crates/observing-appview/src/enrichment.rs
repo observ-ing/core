@@ -307,9 +307,9 @@ pub async fn enrich_occurrences(
             .map(|r| r.body.clone())
     };
 
-    // Stage 2: Resolve taxonomy. A page often repeats a taxon, and the GBIF
-    // cache doesn't coalesce concurrent misses, so look each distinct
-    // (name, picked GBIF key, kingdom hint) up once — in parallel — and share
+    // Stage 2: Resolve taxonomy. A page often repeats a taxon, and the
+    // taxonomy caches don't coalesce concurrent misses, so look each distinct
+    // (name, picked taxon id, kingdom hint) up once — in parallel — and share
     // the result.
     let lookups: Vec<Option<TaxonLookup>> = rows
         .iter()
@@ -321,7 +321,7 @@ pub async fn enrich_occurrences(
             community_ids.get(&row.uri).map(|name| {
                 (
                     name.as_str(),
-                    picked_gbif_key(name, identifications),
+                    picked_taxon_id(name, identifications),
                     taxonomy_kingdom_hint(row.kingdom.as_deref(), identifications),
                 )
             })
@@ -330,25 +330,22 @@ pub async fn enrich_occurrences(
     let unique_lookups: Vec<TaxonLookup> = lookups
         .iter()
         .flatten()
-        .copied()
+        .cloned()
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
     let gbif_taxonomies = futures::future::join_all(unique_lookups.iter().map(
-        |&(name, picked_key, kingdom)| async move {
-            let picked = match picked_key {
-                Some(key) => taxonomy
-                    .get_by_id(&format!("gbif:{key}"))
-                    .await
-                    .unwrap_or(None),
+        |(name, picked_id, kingdom)| async move {
+            let picked = match picked_id {
+                Some(id) => taxonomy.get_by_id(id).await.unwrap_or(None),
                 None => None,
             };
-            // GBIF is the source of truth for vernacular names, so always try
-            // it first. The Moka cache fronting the client keeps repeat
-            // lookups cheap.
+            // The checklist is the source of truth for vernacular names, so
+            // always try it first. The Moka caches fronting the clients keep
+            // repeat lookups cheap.
             let detail = match picked {
                 Some(detail) => Some(detail),
-                None => taxonomy.get_by_name(name, kingdom).await.unwrap_or(None),
+                None => taxonomy.get_by_name(name, *kingdom).await.unwrap_or(None),
             };
             detail.map(EffectiveTaxonomy::from)
         },
@@ -368,10 +365,10 @@ pub async fn enrich_occurrences(
         let identification_count = identifications.len() as i64;
 
         let community_id = community_ids.get(&row.uri).cloned();
-        let effective_taxonomy = lookup.map(|lookup @ (name, _, _)| {
+        let effective_taxonomy = lookup.as_ref().map(|lookup| {
             effective_taxonomy(
-                name,
-                gbif_taxonomies.get(&lookup).and_then(Option::as_ref),
+                lookup.0,
+                gbif_taxonomies.get(lookup).and_then(Option::as_ref),
                 identifications,
             )
         });
@@ -423,10 +420,10 @@ pub async fn enrich_occurrences(
     results
 }
 
-/// What an occurrence's GBIF taxonomy lookup depends on: its community ID
-/// name, the GBIF key an identification picked for that name, and the kingdom
-/// hint.
-type TaxonLookup<'a> = (&'a str, Option<i64>, Option<&'a str>);
+/// What an occurrence's taxonomy lookup depends on: its community ID name,
+/// the taxon id (`gbif:NNN` / `col:ID`) an identification picked for that
+/// name, and the kingdom hint.
+type TaxonLookup<'a> = (&'a str, Option<String>, Option<&'a str>);
 
 /// Kingdom hint for the GBIF lookup of an occurrence's community ID.
 ///
@@ -442,17 +439,19 @@ fn taxonomy_kingdom_hint<'a>(
     occurrence_kingdom.or_else(|| identifications.iter().find_map(|id| id.kingdom.as_deref()))
 }
 
-/// GBIF usage key named by an identification of the winning name, if any.
+/// Taxon id (`gbif:NNN` / `col:ID`) named by an identification of the
+/// winning name, if any.
 ///
-/// An identification's GBIF taxonID names the exact usage, which a name lookup
-/// can't recover for homonyms (e.g. "Anisoptera"), so it's resolved by that
-/// key first.
-fn picked_gbif_key(effective_name: &str, identifications: &[IdentificationRow]) -> Option<i64> {
+/// An identification's GBIF or COL taxonID names the exact usage, which a
+/// name lookup can't recover for homonyms (e.g. "Anisoptera"), so it's
+/// resolved by that id first.
+fn picked_taxon_id(effective_name: &str, identifications: &[IdentificationRow]) -> Option<String> {
     identifications
         .iter()
         .filter(|id| id.scientific_name == effective_name)
         .find_map(|id| match taxon_uri::parse(id.taxon_id.as_deref()?) {
-            TaxonRef::Gbif(key) => Some(key),
+            TaxonRef::Gbif(key) => Some(format!("gbif:{key}")),
+            TaxonRef::Col(id) => Some(format!("col:{id}")),
             _ => None,
         })
 }
@@ -461,7 +460,7 @@ impl From<TaxonDetail> for EffectiveTaxonomy {
     fn from(detail: TaxonDetail) -> Self {
         EffectiveTaxonomy {
             scientific_name: detail.scientific_name,
-            taxon_id: detail.gbif_url,
+            taxon_id: detail.taxon_id,
             vernacular_name: detail.common_name,
             rank: Some(detail.rank.to_lowercase()),
             kingdom: detail.kingdom,

@@ -15,11 +15,13 @@ export interface TaxonHeroCardProps {
 /**
  * The taxon hero block: an optional 240×240 image card alongside the scientific
  * name, common name, conservation/extinct chips, observation count, and
- * GBIF/Wikidata links. Rendered by the `TaxonDetailPanel` side panel.
+ * Catalogue of Life/GBIF/Wikidata links. Rendered by the `TaxonDetailPanel` side panel.
  */
 export function TaxonHeroCard({ taxon, heroUrl }: TaxonHeroCardProps) {
   const gbifUrl = taxon.gbifUrl;
   const wikidataUrl = taxon.wikidataUrl;
+  // A Catalogue of Life taxon's taxonId is its catalogueoflife.org page.
+  const colUrl = taxon.source === "col" ? taxon.taxonId : undefined;
 
   return (
     <Stack
@@ -107,8 +109,9 @@ export function TaxonHeroCard({ taxon, heroUrl }: TaxonHeroCardProps) {
         </Stack>
 
         {/* External Links */}
-        {(gbifUrl || wikidataUrl) && (
+        {(colUrl || gbifUrl || wikidataUrl) && (
           <Stack direction="row" spacing={1.25} sx={{ mt: 2, flexWrap: "wrap" }}>
+            {colUrl && <ExternalLinkChip label="Catalogue of Life" href={colUrl} />}
             {gbifUrl && <ExternalLinkChip label="GBIF" href={gbifUrl} />}
             {wikidataUrl && <ExternalLinkChip label="Wikidata" href={wikidataUrl} />}
           </Stack>
