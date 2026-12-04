@@ -29,11 +29,14 @@ pub async fn security_headers(mut response: Response, is_production: bool) -> Re
 
 /// Which origins may make state-changing requests.
 ///
-/// The session cookie is `SameSite=None`, so the browser attaches it to requests from any site. CORS
+/// The session cookie is `SameSite=Lax`, so browsers don't attach it to
+/// cross-site POSTs. This check is a second layer: it also covers cookies
+/// issued while the cookie was `SameSite=None` and not yet replaced, browsers
+/// that don't honour SameSite, and same-site but cross-origin pages. CORS
 /// stops a cross-site page reading replies and blocks JSON bodies (they need
 /// a preflight), but a plain form or `fetch` with a "simple" body — e.g.
-/// `POST /oauth/logout`, or raw bytes to `/api/media/heic-to-jpeg` — still
-/// goes through. [`check_origin`] rejects those by their `Origin`.
+/// `POST /oauth/logout`, or raw bytes to `/api/media/heic-to-jpeg` — would
+/// otherwise go through. [`check_origin`] rejects those by their `Origin`.
 #[derive(Debug, Clone)]
 pub struct OriginPolicy {
     /// Exact origins (`scheme://host[:port]`), from `CORS_ORIGINS` and
