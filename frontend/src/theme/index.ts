@@ -162,6 +162,13 @@ const lightPalette = {
   cardShadow: cardShadowColors,
 };
 
+// The rounder "card" corner (twice the base shape radius) shared by outlined
+// Papers, ListItemButtons and popup Menus. One place for the multiplier so the
+// three surfaces can't drift apart.
+const cardRadiusStyle = ({ theme }: { theme: Theme }) => ({
+  borderRadius: Number(theme.shape.borderRadius) * 2,
+});
+
 const createAppTheme = (mode: PaletteMode): Theme => {
   const isDark = mode === "dark";
   const palette = isDark ? darkPalette : lightPalette;
@@ -198,16 +205,16 @@ const createAppTheme = (mode: PaletteMode): Theme => {
           },
         },
       },
-      // Warm the loading shimmer to the bone palette (the default is a cool
-      // black-alpha grey that clashes with the warm background). Rectangular
-      // blocks share the theme corner radius instead of repeating
-      // `borderRadius: 1` at each call site.
       MuiTableCell: {
         styleOverrides: {
           head: { fontWeight: 600 },
           footer: { fontWeight: 600 },
         },
       },
+      // Warm the loading shimmer to the bone palette (the default is a cool
+      // black-alpha grey that clashes with the warm background). Rectangular
+      // blocks share the theme corner radius instead of repeating
+      // `borderRadius: 1` at each call site.
       MuiSkeleton: {
         styleOverrides: {
           root: ({ theme }) => ({
@@ -237,9 +244,7 @@ const createAppTheme = (mode: PaletteMode): Theme => {
       // `borderRadius: 2` at each call site.
       MuiPaper: {
         styleOverrides: {
-          outlined: ({ theme }) => ({
-            borderRadius: Number(theme.shape.borderRadius) * 2,
-          }),
+          outlined: cardRadiusStyle,
         },
       },
       // Every ListItemButton in the app (nav rows, notification rows) rounds
@@ -247,9 +252,7 @@ const createAppTheme = (mode: PaletteMode): Theme => {
       // `borderRadius: 2` at each call site.
       MuiListItemButton: {
         styleOverrides: {
-          root: ({ theme }) => ({
-            borderRadius: Number(theme.shape.borderRadius) * 2,
-          }),
+          root: cardRadiusStyle,
         },
       },
       // Popup menus (account, record overflow, basemap) share the outlined card
@@ -257,9 +260,7 @@ const createAppTheme = (mode: PaletteMode): Theme => {
       // the TopBar menu paper only.
       MuiMenu: {
         styleOverrides: {
-          paper: ({ theme }) => ({
-            borderRadius: Number(theme.shape.borderRadius) * 2,
-          }),
+          paper: cardRadiusStyle,
         },
       },
       // Every dialog's action row (ConfirmDialog, LoginModal) uses the same
