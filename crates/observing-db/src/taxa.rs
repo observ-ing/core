@@ -63,8 +63,11 @@ pub async fn get_by_key(
         .await
 }
 
-/// Look up a row by case-insensitive scientific name, optionally scoped by
-/// kingdom to disambiguate cross-kingdom homonyms.
+/// Look up a row from `source` (`gbif`, `col`) by case-insensitive scientific
+/// name, optionally scoped by kingdom to disambiguate cross-kingdom homonyms.
+/// The source matters because one name can mean different taxa in different
+/// checklists: "Oniscidea" is a snail genus in the GBIF Backbone and a
+/// woodlouse suborder in the Catalogue of Life.
 ///
 /// When multiple rows match (e.g. an accepted taxon plus a synonym sharing
 /// the same name) the accepted one wins; ties beyond that fall back to the
@@ -74,12 +77,14 @@ pub async fn get_by_name(
     executor: impl sqlx::PgExecutor<'_>,
     scientific_name: &str,
     kingdom_hint: Option<&str>,
+    source: &str,
 ) -> Result<Option<TaxonRow>, sqlx::Error> {
     let sql = format!(
         r#"SELECT {SELECT_COLUMNS}
            FROM taxa
            WHERE LOWER(scientific_name) = LOWER($1)
              AND ($2::text IS NULL OR kingdom = $2)
+             AND source = $3
            ORDER BY (status = 'ACCEPTED') DESC, LENGTH(taxon_key) ASC, taxon_key ASC
            LIMIT 1"#
     );
@@ -87,6 +92,7 @@ pub async fn get_by_name(
     sqlx::query_as::<_, TaxonRow>(sqlx::AssertSqlSafe(sql))
         .bind(scientific_name)
         .bind(kingdom_hint)
+        .bind(source)
         .fetch_optional(executor)
         .await
 }

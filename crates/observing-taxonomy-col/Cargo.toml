@@ -1,0 +1,17 @@
+[package]
+name = "observing-taxonomy-col"
+version = "0.1.0"
+edition = "2021"
+description = "Catalogue of Life TaxonomyUpstream impl for observing-db's resolver, over ChecklistBank's API"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+observing-db = { path = "../observing-db" }
+chrono = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }
+wiremock = "0.6"

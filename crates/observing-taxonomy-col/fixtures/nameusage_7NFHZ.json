@@ -1,0 +1,56 @@
+{
+  "created": "2026-11-10T16:55:44.891547",
+  "createdBy": 10,
+  "modified": "2026-11-10T16:55:44.891547",
+  "modifiedBy": 10,
+  "datasetKey": 317037,
+  "id": "7NFHZ",
+  "sectorKey": 1297,
+  "verbatimSourceKey": 374499012,
+  "name": {
+    "created": "2026-11-10T16:55:44.891547",
+    "createdBy": 10,
+    "modified": "2026-11-10T16:55:44.891547",
+    "modifiedBy": 10,
+    "datasetKey": 317037,
+    "id": "2t0kry1F7DP_5OG-tKpBO1",
+    "sectorKey": 1297,
+    "verbatimSourceKey": 374499012,
+    "namesIndexId": 5795898,
+    "scientificName": "Oniscidea",
+    "authorship": "Latreille, 1802",
+    "rank": "suborder",
+    "uninomial": "Oniscidea",
+    "combinationAuthorship": {
+      "authors": [
+        "Latreille"
+      ],
+      "year": "1802"
+    },
+    "code": "zoological",
+    "nomStatus": "established",
+    "publishedInId": "326a8529-1399-46ab-8f4a-d80f03f858f7",
+    "origin": "source",
+    "type": "scientific",
+    "link": "https://www.marinespecies.org/isopoda/aphia.php?p=taxdetails&id=146505",
+    "parsed": true,
+    "notho": []
+  },
+  "status": "accepted",
+  "origin": "source",
+  "parentId": "B8TXF",
+  "link": "https://www.marinespecies.org/isopoda/aphia.php?p=taxdetails&id=146505",
+  "referenceIds": [
+    "326a8529-1399-46ab-8f4a-d80f03f858f7"
+  ],
+  "scrutinizer": "Boyko, Christopher B.",
+  "scrutinizerDate": "2022-07-19",
+  "extinct": false,
+  "environments": [
+    "brackish",
+    "freshwater",
+    "terrestrial"
+  ],
+  "label": "Oniscidea Latreille, 1802",
+  "labelHtml": "Oniscidea Latreille, 1802"
+}

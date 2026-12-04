@@ -1,0 +1,124 @@
+[
+  {
+    "id": "CS5HF",
+    "name": "Eukaryota",
+    "authorship": "(Chatton, 1925) Whittaker & Margulis, 1978",
+    "rank": "domain",
+    "label": "Eukaryota (Chatton, 1925) Whittaker & Margulis, 1978",
+    "labelHtml": "Eukaryota (Chatton, 1925) Whittaker &amp; Margulis, 1978"
+  },
+  {
+    "id": "N",
+    "name": "Animalia",
+    "rank": "kingdom",
+    "label": "Animalia",
+    "labelHtml": "Animalia"
+  },
+  {
+    "id": "CH2",
+    "name": "Chordata",
+    "rank": "phylum",
+    "label": "Chordata",
+    "labelHtml": "Chordata"
+  },
+  {
+    "id": "8V4V3",
+    "name": "Vertebrata",
+    "rank": "subphylum",
+    "label": "Vertebrata",
+    "labelHtml": "Vertebrata"
+  },
+  {
+    "id": "8V4V5",
+    "name": "Gnathostomata",
+    "rank": "infraphylum",
+    "label": "Gnathostomata",
+    "labelHtml": "Gnathostomata"
+  },
+  {
+    "id": "8VVWB",
+    "name": "Osteichthyes",
+    "rank": "parvphylum",
+    "label": "Osteichthyes",
+    "labelHtml": "Osteichthyes"
+  },
+  {
+    "id": "9CK8W",
+    "name": "Tetrapoda",
+    "rank": "megaclass",
+    "label": "Tetrapoda",
+    "labelHtml": "Tetrapoda"
+  },
+  {
+    "id": "6224G",
+    "name": "Mammalia",
+    "authorship": "Linnaeus, 1758",
+    "rank": "class",
+    "label": "Mammalia Linnaeus, 1758",
+    "labelHtml": "Mammalia Linnaeus, 1758"
+  },
+  {
+    "id": "6226C",
+    "name": "Theria",
+    "authorship": "Parker & Haswell, 1897",
+    "rank": "subclass",
+    "label": "Theria Parker & Haswell, 1897",
+    "labelHtml": "Theria Parker &amp; Haswell, 1897"
+  },
+  {
+    "id": "LG",
+    "name": "Eutheria",
+    "authorship": "Gill, 1872",
+    "rank": "infraclass",
+    "label": "Eutheria Gill, 1872",
+    "labelHtml": "Eutheria Gill, 1872"
+  },
+  {
+    "id": "VS",
+    "name": "Carnivora",
+    "authorship": "Bowdich, 1821",
+    "rank": "order",
+    "label": "Carnivora Bowdich, 1821",
+    "labelHtml": "Carnivora Bowdich, 1821"
+  },
+  {
+    "id": "4DL",
+    "name": "Feliformia",
+    "authorship": "Kretzoi, 1945",
+    "rank": "suborder",
+    "label": "Feliformia Kretzoi, 1945",
+    "labelHtml": "Feliformia Kretzoi, 1945"
+  },
+  {
+    "id": "623RM",
+    "name": "Felidae",
+    "authorship": "Fischer de Waldheim, 1817",
+    "rank": "family",
+    "label": "Felidae Fischer de Waldheim, 1817",
+    "labelHtml": "Felidae Fischer de Waldheim, 1817"
+  },
+  {
+    "id": "JKL",
+    "name": "Felinae",
+    "authorship": "Fischer de Waldheim, 1817",
+    "rank": "subfamily",
+    "label": "Felinae Fischer de Waldheim, 1817",
+    "labelHtml": "Felinae Fischer de Waldheim, 1817"
+  },
+  {
+    "id": "75F9",
+    "name": "Puma",
+    "authorship": "Jardine, 1834",
+    "rank": "genus",
+    "label": "Puma Jardine, 1834",
+    "labelHtml": "<i>Puma</i> Jardine, 1834"
+  },
+  {
+    "id": "4QHKG",
+    "name": "Puma concolor",
+    "authorship": "(Linnaeus, 1771)",
+    "rank": "species",
+    "label": "Puma concolor (Linnaeus, 1771)",
+    "labelHtml": "<i>Puma concolor</i> (Linnaeus, 1771)"
+  }
+]

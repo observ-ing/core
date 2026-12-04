@@ -6,3 +6,4 @@
 //! and this crate's binary runs them by hand.
 
 pub mod pass;
+pub mod source;

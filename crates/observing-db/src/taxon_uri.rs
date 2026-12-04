@@ -25,6 +25,12 @@ pub enum TaxonRef {
     Unknown(String),
 }
 
+/// The `taxonID` URI written to records for a Catalogue of Life usage: its
+/// page on catalogueoflife.org, which [`parse`] reads back as [`TaxonRef::Col`].
+pub fn col_taxon_uri(id: &str) -> String {
+    format!("https://www.catalogueoflife.org/data/taxon/{id}")
+}
+
 /// Classify a `taxonID` URI. Tolerates a trailing slash and a `?query`/`#frag`
 /// suffix, and matches hosts case-insensitively.
 pub fn parse(uri: &str) -> TaxonRef {
@@ -201,6 +207,18 @@ mod tests {
         );
         // All-digit COL ids are fine where the source is unambiguous.
         assert_eq!(parse("col:384"), TaxonRef::Col("384".to_string()));
+    }
+
+    #[test]
+    fn col_taxon_uris_parse_back_to_their_id() {
+        assert_eq!(
+            col_taxon_uri("7NFHZ"),
+            "https://www.catalogueoflife.org/data/taxon/7NFHZ"
+        );
+        assert_eq!(
+            parse(&col_taxon_uri("7NFHZ")),
+            TaxonRef::Col("7NFHZ".to_string())
+        );
     }
 
     #[test]

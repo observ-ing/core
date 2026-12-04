@@ -16,6 +16,11 @@ use std::fmt;
 #[sqlx(transparent)]
 pub struct TaxonKey(String);
 
+/// Source of GBIF Backbone keys and the `taxa` rows they key.
+pub const GBIF: &str = "gbif";
+/// Source of Catalogue of Life keys and the `taxa` rows they key.
+pub const COL: &str = "col";
+
 const GBIF_PREFIX: &str = "gbif:";
 const COL_PREFIX: &str = "col:";
 
@@ -40,6 +45,11 @@ impl TaxonKey {
         self.0.strip_prefix(COL_PREFIX)
     }
 
+    /// The source this key belongs to (`gbif`, `col`), from its prefix.
+    pub fn source(&self) -> Option<&str> {
+        self.0.split_once(':').map(|(source, _)| source)
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -61,6 +71,7 @@ mod tests {
         assert_eq!(key.as_str(), "gbif:2880791");
         assert_eq!(key.as_gbif(), Some(2880791));
         assert_eq!(key.as_col(), None);
+        assert_eq!(key.source(), Some(GBIF));
     }
 
     #[test]
@@ -69,6 +80,7 @@ mod tests {
         assert_eq!(key.as_str(), "col:7NFHZ");
         assert_eq!(key.as_col(), Some("7NFHZ"));
         assert_eq!(key.as_gbif(), None);
+        assert_eq!(key.source(), Some(COL));
     }
 
     #[test]

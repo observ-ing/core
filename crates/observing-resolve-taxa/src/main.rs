@@ -28,17 +28,17 @@ use std::time::Duration;
 
 use clap::Parser;
 use observing_bootstrap::db::PoolConfig;
-use observing_taxonomy_gbif::GbifUpstream;
 use tracing::{error, info};
 use tracing_subscriber::{prelude::*, EnvFilter};
 use wikidata_client::WikidataClient;
 
 use observing_resolve_taxa::pass::{Clients, Cursor, Options, Outcome};
+use observing_resolve_taxa::source::{TaxonomySource, Upstream, TAXONOMY_SOURCE_VAR};
 
 #[derive(Parser, Clone)]
 #[command(about = "Resolve and cache taxonomy for already-ingested identifications")]
 struct Cli {
-    /// Optional pause between GBIF lookups (defaults to 100ms to be polite).
+    /// Optional pause between taxonomy lookups (defaults to 100ms to be polite).
     #[arg(long, default_value_t = 100)]
     rate_limit_ms: u64,
 
@@ -47,9 +47,14 @@ struct Cli {
     #[arg(long)]
     limit: Option<i64>,
 
-    /// Print what would be resolved without calling GBIF or writing.
+    /// Print what would be resolved without calling the taxonomy API or writing.
     #[arg(long)]
     dry_run: bool,
+
+    /// Checklist to resolve against: `gbif` or `col`. Defaults to the
+    /// `TAXONOMY_SOURCE` environment variable, then `gbif`.
+    #[arg(long)]
+    taxonomy_source: Option<TaxonomySource>,
 
     /// Run continuously: after each pass, sleep this many seconds and
     /// start another. Without this flag, exit after one pass.
@@ -76,9 +81,22 @@ async fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    let source = match cli.taxonomy_source {
+        Some(source) => source,
+        None => {
+            match TaxonomySource::from_setting(std::env::var(TAXONOMY_SOURCE_VAR).ok().as_deref()) {
+                Ok(source) => source,
+                Err(e) => {
+                    error!(error = %e, "Invalid {TAXONOMY_SOURCE_VAR}");
+                    return ExitCode::from(2);
+                }
+            }
+        }
+    };
+    info!(%source, "Resolving against taxonomy source");
     let clients = Clients {
         pool,
-        gbif: GbifUpstream::default(),
+        upstream: Upstream::new(source),
         wikidata: WikidataClient::new(),
     };
     let rate_limit = Duration::from_millis(cli.rate_limit_ms);

@@ -1,0 +1,139 @@
+{
+  "usage": {
+    "id": "4R47Z",
+    "name": "Quercus alba",
+    "authorship": "L.",
+    "rank": "species",
+    "code": "botanical",
+    "status": "accepted",
+    "namesIndexId": 7774889,
+    "sectorKey": 66228,
+    "classification": [
+      {
+        "id": "8W2YL",
+        "name": "Quercus",
+        "authorship": "L.",
+        "rank": "genus",
+        "code": "botanical",
+        "status": "accepted",
+        "namesIndexId": 7774605,
+        "sectorKey": 66228,
+        "label": "Quercus L.",
+        "parentId": "V58RW",
+        "labelHtml": "<i>Quercus</i> L."
+      },
+      {
+        "id": "V58RW",
+        "name": "Quercoideae",
+        "authorship": "Irvine",
+        "rank": "subfamily",
+        "code": "botanical",
+        "status": "accepted",
+        "namesIndexId": 7774548,
+        "sectorKey": 66228,
+        "label": "Quercoideae Irvine",
+        "parentId": "NPBN9",
+        "labelHtml": "Quercoideae Irvine"
+      },
+      {
+        "id": "NPBN9",
+        "name": "Fagaceae",
+        "authorship": "Dumort.",
+        "rank": "family",
+        "code": "botanical",
+        "status": "accepted",
+        "namesIndexId": 3629885,
+        "sectorKey": 66228,
+        "label": "Fagaceae Dumort.",
+        "parentId": "384",
+        "labelHtml": "Fagaceae Dumort."
+      },
+      {
+        "id": "384",
+        "name": "Fagales",
+        "authorship": "Engl.",
+        "rank": "order",
+        "code": "botanical",
+        "status": "accepted",
+        "namesIndexId": 10715,
+        "sectorKey": 66228,
+        "label": "Fagales Engl.",
+        "parentId": "MG",
+        "labelHtml": "Fagales Engl."
+      },
+      {
+        "id": "MG",
+        "name": "Magnoliopsida",
+        "rank": "class",
+        "status": "accepted",
+        "namesIndexId": 17544,
+        "label": "Magnoliopsida",
+        "parentId": "TP",
+        "labelHtml": "Magnoliopsida"
+      },
+      {
+        "id": "TP",
+        "name": "Tracheophyta",
+        "rank": "phylum",
+        "status": "accepted",
+        "namesIndexId": 18442,
+        "label": "Tracheophyta",
+        "parentId": "CMQ8S",
+        "labelHtml": "Tracheophyta"
+      },
+      {
+        "id": "CMQ8S",
+        "name": "Pteridobiotina",
+        "authorship": "Britton & Brown",
+        "rank": "subkingdom",
+        "status": "accepted",
+        "namesIndexId": 7638084,
+        "label": "Pteridobiotina Britton & Brown",
+        "parentId": "P",
+        "labelHtml": "Pteridobiotina Britton &amp; Brown"
+      },
+      {
+        "id": "P",
+        "name": "Plantae",
+        "rank": "kingdom",
+        "status": "accepted",
+        "namesIndexId": 17869,
+        "label": "Plantae",
+        "parentId": "CS5HF",
+        "labelHtml": "Plantae"
+      },
+      {
+        "id": "CS5HF",
+        "name": "Eukaryota",
+        "authorship": "(Chatton, 1925) Whittaker & Margulis, 1978",
+        "rank": "domain",
+        "status": "accepted",
+        "namesIndexId": 3444548,
+        "label": "Eukaryota (Chatton, 1925) Whittaker & Margulis, 1978",
+        "labelHtml": "Eukaryota (Chatton, 1925) Whittaker &amp; Margulis, 1978"
+      }
+    ],
+    "label": "Quercus alba L.",
+    "parentId": "8W2YL",
+    "labelHtml": "<i>Quercus alba</i> L."
+  },
+  "sectorKey": 66228,
+  "type": "higherrank",
+  "original": {
+    "name": "Quercus alba fakeusvar",
+    "status": "accepted",
+    "classification": [
+      {
+        "name": "Plantae",
+        "rank": "kingdom",
+        "label": "Plantae",
+        "labelHtml": "Plantae"
+      }
+    ],
+    "label": "Quercus alba fakeusvar",
+    "labelHtml": "Quercus alba fakeusvar"
+  },
+  "issues": {},
+  "id": "4R47Z",
+  "match": true
+}

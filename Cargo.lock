@@ -3246,6 +3246,7 @@ dependencies = [
  "clap",
  "observing-bootstrap",
  "observing-db",
+ "observing-taxonomy-col",
  "observing-taxonomy-gbif",
  "serde",
  "serde_json",
@@ -3320,6 +3321,19 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "observing-taxonomy-col"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "observing-db",
+ "reqwest 0.13.5",
+ "serde",
+ "serde_json",
+ "tokio",
+ "wiremock",
 ]
 
 [[package]]
