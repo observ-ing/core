@@ -150,9 +150,8 @@ pub async fn require_auth(pool: &PgPool, headers: &HeaderMap) -> Result<AuthUser
 
 /// `Set-Cookie` value carrying a new session token.
 ///
-/// SameSite=None lets the cookie be sent on cross-site requests, which is
-/// required when the Capacitor mobile app (origin https://localhost) calls
-/// the appview at observ.ing. Browsers require Secure for SameSite=None, so
+/// SameSite=None lets the cookie be sent on cross-site requests. Browsers
+/// require Secure for SameSite=None, so
 /// both are set only when serving over HTTPS (`secure`). In local dev both
 /// are omitted and the browser treats the cookie as default Lax, which is
 /// fine for same-origin use.
