@@ -1,0 +1,113 @@
+{
+  "created": "2026-11-06T18:44:13.800048",
+  "createdBy": 101,
+  "modified": "2026-11-06T18:44:13.800048",
+  "modifiedBy": 101,
+  "datasetKey": 317037,
+  "id": "3DXV5",
+  "sectorKey": 1508,
+  "verbatimSourceKey": 373371901,
+  "name": {
+    "created": "2026-11-06T18:44:13.800048",
+    "createdBy": 101,
+    "modified": "2026-11-06T18:44:13.800048",
+    "modifiedBy": 101,
+    "datasetKey": 317037,
+    "id": "CcPSH1JkkOQyA4lXUlCCG0",
+    "sectorKey": 1508,
+    "verbatimSourceKey": 373371901,
+    "namesIndexId": 3590100,
+    "scientificName": "Felis concolor",
+    "authorship": "Linnaeus, 1771",
+    "rank": "species",
+    "genus": "Felis",
+    "specificEpithet": "concolor",
+    "combinationAuthorship": {
+      "authors": [
+        "Linnaeus"
+      ],
+      "year": "1771"
+    },
+    "code": "zoological",
+    "origin": "source",
+    "type": "scientific",
+    "link": "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=180587",
+    "remarks": "http://purl.obolibrary.org/obo/NOMEN_0000132",
+    "parsed": true,
+    "notho": []
+  },
+  "status": "synonym",
+  "origin": "source",
+  "parentId": "4QHKG",
+  "identifier": [
+    "taxref:443816"
+  ],
+  "accepted": {
+    "created": "2026-11-06T18:43:51.331134",
+    "createdBy": 101,
+    "modified": "2026-11-21T01:51:34.824615",
+    "modifiedBy": 466,
+    "datasetKey": 317037,
+    "id": "4QHKG",
+    "sectorKey": 1508,
+    "verbatimSourceKey": 373366251,
+    "name": {
+      "created": "2026-11-21T03:20:31.95136",
+      "createdBy": 101,
+      "modified": "2026-11-21T03:20:31.95136",
+      "modifiedBy": 101,
+      "datasetKey": 317037,
+      "id": "3KdJbPE1TuuVAlOS6Ssoq",
+      "sectorKey": 1508,
+      "verbatimSourceKey": 373366251,
+      "namesIndexId": 7665243,
+      "scientificName": "Puma concolor",
+      "authorship": "(Linnaeus, 1771)",
+      "rank": "species",
+      "genus": "Puma",
+      "specificEpithet": "concolor",
+      "basionymAuthorship": {
+        "authors": [
+          "Linnaeus"
+        ],
+        "year": "1771"
+      },
+      "code": "zoological",
+      "nomStatus": "acceptable",
+      "publishedInId": "612d224d-0d75-41ea-8c65-51429a46bb88",
+      "origin": "source",
+      "type": "scientific",
+      "link": "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=552479",
+      "remarks": "http://purl.obolibrary.org/obo/NOMEN_0000224",
+      "parsed": true,
+      "notho": []
+    },
+    "status": "accepted",
+    "origin": "source",
+    "parentId": "75F9",
+    "identifier": [
+      "worms:urn:lsid:marinespecies.org:taxname:1860277",
+      "taxref:443624",
+      "inat:42007"
+    ],
+    "link": "https://www.itis.gov/servlet/SingleRpt/SingleRpt?search_topic=TSN&search_value=552479",
+    "referenceIds": [
+      "6f1c1aa5-58e6-4988-aa10-830dbf425e0c",
+      "16adedcd-6e1f-44b7-8989-30beaaad2548",
+      "8199fdc6-3ffb-4d73-8a48-7083cac5a936",
+      "cae01153-6b8d-491e-87c9-6ce9ed9579c0",
+      "0fcb5af6-2998-40ba-a0cc-116e2e7c305e",
+      "e862129c-d23b-4f00-8158-f8f2bdde6926"
+    ],
+    "scrutinizer": "W. Christopher Wozencraft,Alfred L. Gardner",
+    "scrutinizerDate": "2024-06-25",
+    "extinct": false,
+    "environments": [
+      "terrestrial"
+    ],
+    "label": "Puma concolor (Linnaeus, 1771)",
+    "labelHtml": "<i>Puma concolor</i> (Linnaeus, 1771)"
+  },
+  "label": "Felis concolor Linnaeus, 1771",
+  "labelHtml": "<i>Felis concolor</i> Linnaeus, 1771"
+}

@@ -135,6 +135,7 @@ async fn main() {
         inat: inat.clone(),
         tasks: Arc::new(tasks),
         ingester_pool,
+        taxonomy_source: config.taxonomy_source,
     };
 
     if inat.is_some() {

@@ -1,0 +1,100 @@
+{
+  "usage": {
+    "id": "7NFHZ",
+    "name": "Oniscidea",
+    "authorship": "Latreille, 1802",
+    "rank": "suborder",
+    "code": "zoological",
+    "status": "accepted",
+    "namesIndexId": 5795898,
+    "sectorKey": 1297,
+    "classification": [
+      {
+        "id": "B8TXF",
+        "name": "Isopoda",
+        "authorship": "Latreille, 1816",
+        "rank": "order",
+        "code": "zoological",
+        "status": "accepted",
+        "namesIndexId": 17401,
+        "sectorKey": 1297,
+        "label": "Isopoda Latreille, 1816",
+        "parentId": "MC",
+        "labelHtml": "Isopoda Latreille, 1816"
+      },
+      {
+        "id": "MC",
+        "name": "Malacostraca",
+        "rank": "class",
+        "status": "accepted",
+        "namesIndexId": 5309832,
+        "label": "Malacostraca",
+        "parentId": "KZX8B",
+        "labelHtml": "Malacostraca"
+      },
+      {
+        "id": "KZX8B",
+        "name": "Crustacea",
+        "rank": "subphylum",
+        "code": "zoological",
+        "status": "accepted",
+        "namesIndexId": 10357,
+        "label": "Crustacea",
+        "parentId": "RT",
+        "labelHtml": "Crustacea"
+      },
+      {
+        "id": "RT",
+        "name": "Arthropoda",
+        "rank": "phylum",
+        "status": "accepted",
+        "namesIndexId": 9289,
+        "label": "Arthropoda",
+        "parentId": "N",
+        "labelHtml": "Arthropoda"
+      },
+      {
+        "id": "N",
+        "name": "Animalia",
+        "rank": "kingdom",
+        "status": "accepted",
+        "namesIndexId": 9237,
+        "label": "Animalia",
+        "parentId": "CS5HF",
+        "labelHtml": "Animalia"
+      },
+      {
+        "id": "CS5HF",
+        "name": "Eukaryota",
+        "authorship": "(Chatton, 1925) Whittaker & Margulis, 1978",
+        "rank": "domain",
+        "status": "accepted",
+        "namesIndexId": 3444548,
+        "label": "Eukaryota (Chatton, 1925) Whittaker & Margulis, 1978",
+        "labelHtml": "Eukaryota (Chatton, 1925) Whittaker &amp; Margulis, 1978"
+      }
+    ],
+    "label": "Oniscidea Latreille, 1802",
+    "parentId": "B8TXF",
+    "labelHtml": "Oniscidea Latreille, 1802"
+  },
+  "sectorKey": 1297,
+  "type": "variant",
+  "original": {
+    "name": "Oniscidea",
+    "status": "accepted",
+    "classification": [
+      {
+        "name": "Animalia",
+        "rank": "kingdom",
+        "label": "Animalia",
+        "labelHtml": "Animalia"
+      }
+    ],
+    "label": "Oniscidea",
+    "labelHtml": "Oniscidea"
+  },
+  "issues": {},
+  "id": "7NFHZ",
+  "match": true
+}

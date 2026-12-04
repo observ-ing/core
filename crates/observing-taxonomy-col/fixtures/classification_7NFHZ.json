@@ -1,0 +1,46 @@
+[
+  {
+    "id": "CS5HF",
+    "name": "Eukaryota",
+    "authorship": "(Chatton, 1925) Whittaker & Margulis, 1978",
+    "rank": "domain",
+    "label": "Eukaryota (Chatton, 1925) Whittaker & Margulis, 1978",
+    "labelHtml": "Eukaryota (Chatton, 1925) Whittaker &amp; Margulis, 1978"
+  },
+  {
+    "id": "N",
+    "name": "Animalia",
+    "rank": "kingdom",
+    "label": "Animalia",
+    "labelHtml": "Animalia"
+  },
+  {
+    "id": "RT",
+    "name": "Arthropoda",
+    "rank": "phylum",
+    "label": "Arthropoda",
+    "labelHtml": "Arthropoda"
+  },
+  {
+    "id": "KZX8B",
+    "name": "Crustacea",
+    "rank": "subphylum",
+    "label": "Crustacea",
+    "labelHtml": "Crustacea"
+  },
+  {
+    "id": "MC",
+    "name": "Malacostraca",
+    "rank": "class",
+    "label": "Malacostraca",
+    "labelHtml": "Malacostraca"
+  },
+  {
+    "id": "B8TXF",
+    "name": "Isopoda",
+    "authorship": "Latreille, 1816",
+    "rank": "order",
+    "label": "Isopoda Latreille, 1816",
+    "labelHtml": "Isopoda Latreille, 1816"
+  }
+]

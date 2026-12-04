@@ -16,8 +16,8 @@ use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
 use observing_resolve_taxa::pass::{Clients, Cursor, Options, Outcome};
+use observing_resolve_taxa::source::Upstream;
 use observing_tasks::{run_id, Run, Task};
-use observing_taxonomy_gbif::GbifUpstream;
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
 use tracing::{error, info, warn};
@@ -75,10 +75,10 @@ async fn resolve_taxa(
     };
 
     let _running = RESOLVING_TAXA.lock().await;
-    info!(from = ?from, "Starting resolution pass");
+    info!(from = ?from, source = %state.taxonomy_source, "Starting resolution pass");
     let clients = Clients {
         pool,
-        gbif: GbifUpstream::default(),
+        upstream: Upstream::new(state.taxonomy_source),
         wikidata: WikidataClient::new(),
     };
     let opts = Options {

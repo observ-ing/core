@@ -26,7 +26,7 @@ use gbif::checklistbank::{
 };
 use gbif::Uuid;
 use observing_db::taxa::TaxonRow;
-use observing_db::taxon_key::TaxonKey;
+use observing_db::taxon_key::{self, TaxonKey};
 use observing_db::taxonomy_resolver::{ResolveError, TaxonomyUpstream, UpstreamMatch};
 use std::collections::HashMap;
 
@@ -109,6 +109,10 @@ impl Default for GbifUpstream {
 }
 
 impl TaxonomyUpstream for GbifUpstream {
+    fn source(&self) -> &'static str {
+        taxon_key::GBIF
+    }
+
     async fn match_name(
         &self,
         scientific_name: &str,
@@ -512,7 +516,7 @@ fn row_with_classification(
         vernacular_name: None,
         extinct: None,
         fetched_at: Utc::now(),
-        source: "gbif".to_string(),
+        source: taxon_key::GBIF.to_string(),
     }
 }
 

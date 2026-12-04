@@ -54,6 +54,11 @@ pub struct UpstreamMatch {
 
 /// External taxonomy source the resolver delegates to on cache miss.
 pub trait TaxonomyUpstream {
+    /// The checklist this upstream serves, as the `source` of its `taxa` rows
+    /// and the prefix of its keys (`gbif`, `col`). The resolver only answers
+    /// from cached rows and keys of this source.
+    fn source(&self) -> &'static str;
+
     fn match_name(
         &self,
         scientific_name: &str,
@@ -82,6 +87,7 @@ pub trait TaxonomyCache {
         &self,
         scientific_name: &str,
         kingdom_hint: Option<&str>,
+        source: &str,
     ) -> impl std::future::Future<Output = Result<Option<TaxonRow>, sqlx::Error>> + Send;
 
     fn get_by_key(
@@ -101,8 +107,9 @@ impl TaxonomyCache for sqlx::PgPool {
         &self,
         scientific_name: &str,
         kingdom_hint: Option<&str>,
+        source: &str,
     ) -> Result<Option<TaxonRow>, sqlx::Error> {
-        taxa::get_by_name(self, scientific_name, kingdom_hint).await
+        taxa::get_by_name(self, scientific_name, kingdom_hint, source).await
     }
 
     async fn get_by_key(&self, taxon_key: &TaxonKey) -> Result<Option<TaxonRow>, sqlx::Error> {
@@ -135,7 +142,7 @@ impl<'a, C: TaxonomyCache, U: TaxonomyUpstream> Resolver<'a, C, U> {
     ) -> Result<Option<TaxonRow>, ResolveError> {
         if let Some(row) = self
             .cache
-            .get_by_name(scientific_name, kingdom_hint)
+            .get_by_name(scientific_name, kingdom_hint, self.upstream.source())
             .await?
         {
             return Ok(Some(row));
@@ -173,11 +180,16 @@ impl<'a, C: TaxonomyCache, U: TaxonomyUpstream> Resolver<'a, C, U> {
         Ok(m.rows.into_iter().find(|r| r.taxon_key == target_key))
     }
 
-    /// Resolve by taxon key.
+    /// Resolve by taxon key. A key from another source than the upstream's
+    /// resolves to `None`, even if a row for it is cached, so one pass never
+    /// mixes checklists.
     pub async fn resolve_by_key(
         &self,
         taxon_key: &TaxonKey,
     ) -> Result<Option<TaxonRow>, ResolveError> {
+        if taxon_key.source() != Some(self.upstream.source()) {
+            return Ok(None);
+        }
         if let Some(row) = self.cache.get_by_key(taxon_key).await? {
             return Ok(Some(row));
         }
@@ -222,7 +234,7 @@ mod tests {
             vernacular_name: None,
             extinct: None,
             fetched_at: Utc::now(),
-            source: "test".to_string(),
+            source: crate::taxon_key::GBIF.to_string(),
         }
     }
 
@@ -255,6 +267,7 @@ mod tests {
             &self,
             name: &str,
             kingdom_hint: Option<&str>,
+            source: &str,
         ) -> Result<Option<TaxonRow>, sqlx::Error> {
             *self.lookup_calls.lock().unwrap() += 1;
             let rows = self.rows.lock().unwrap();
@@ -262,6 +275,7 @@ mod tests {
             let mut matches: Vec<&TaxonRow> = rows
                 .iter()
                 .filter(|r| r.scientific_name.eq_ignore_ascii_case(name))
+                .filter(|r| r.source == source)
                 .filter(|r| match kingdom_hint {
                     Some(k) => r.kingdom.as_deref() == Some(k),
                     None => true,
@@ -312,6 +326,10 @@ mod tests {
     }
 
     impl TaxonomyUpstream for FakeUpstream {
+        fn source(&self) -> &'static str {
+            crate::taxon_key::GBIF
+        }
+
         async fn match_name(
             &self,
             name: &str,
@@ -467,6 +485,43 @@ mod tests {
             .unwrap();
         assert_eq!(row.taxon_key, TaxonKey::gbif(4359855));
         assert_eq!(cache.rows.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn cached_rows_from_another_source_are_not_answers() {
+        // The GBIF Backbone's snail genus is cached, but this upstream serves
+        // a different source, so the name goes to the upstream instead.
+        let mut snail = make_row(6104825, "Oniscidea", Some("Animalia"), "ACCEPTED");
+        snail.source = "col".to_string();
+        let cache = FakeCache::seeded(vec![snail]);
+        let upstream = FakeUpstream::default();
+        let resolver = Resolver::new(&cache, &upstream);
+
+        let row = resolver
+            .resolve_by_name("Oniscidea", Some("Animalia"))
+            .await
+            .unwrap();
+
+        assert!(row.is_none());
+        assert_eq!(upstream.name_calls(), 1);
+    }
+
+    #[tokio::test]
+    async fn keys_from_another_source_resolve_to_none() {
+        let mut row = make_row(42, "Foo bar", None, "ACCEPTED");
+        row.taxon_key = TaxonKey::col("7NFHZ");
+        let cache = FakeCache::seeded(vec![row]);
+        let upstream = FakeUpstream::default();
+        let resolver = Resolver::new(&cache, &upstream);
+
+        let row = resolver
+            .resolve_by_key(&TaxonKey::col("7NFHZ"))
+            .await
+            .unwrap();
+
+        assert!(row.is_none());
+        assert_eq!(cache.lookups(), 0);
+        assert_eq!(*upstream.key_calls.lock().unwrap(), 0);
     }
 
     #[tokio::test]

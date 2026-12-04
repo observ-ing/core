@@ -1,5 +1,8 @@
 use std::env;
 
+use observing_resolve_taxa::source::{TaxonomySource, TAXONOMY_SOURCE_VAR};
+use tracing::error;
+
 /// Application configuration parsed from environment variables
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -42,6 +45,10 @@ pub struct Config {
     /// values with `INGESTER_DB_USER`/`INGESTER_DB_PASSWORD`. Only used with
     /// [`Self::task_routes`] on.
     pub ingester_database_url: Option<String>,
+    /// Checklist resolve-taxa passes resolve against (`TAXONOMY_SOURCE`:
+    /// `gbif`, the default, or `col`). An unknown value logs an error and
+    /// keeps GBIF, so a typo can't stop the worker.
+    pub taxonomy_source: TaxonomySource,
 }
 
 /// Settings for cross-posting to iNaturalist, present when an iNaturalist
@@ -168,6 +175,13 @@ impl Config {
                 )
             });
 
+        let taxonomy_source =
+            TaxonomySource::from_setting(env::var(TAXONOMY_SOURCE_VAR).ok().as_deref())
+                .unwrap_or_else(|e| {
+                    error!(error = %e, "Invalid {TAXONOMY_SOURCE_VAR}; using the default");
+                    TaxonomySource::default()
+                });
+
         Self {
             port,
             database_url,
@@ -183,6 +197,7 @@ impl Config {
             inat,
             task_routes,
             ingester_database_url,
+            taxonomy_source,
         }
     }
 }

@@ -12,8 +12,9 @@ use std::time::{Duration, Instant};
 
 use observing_db::taxon_key::TaxonKey;
 use observing_db::taxon_uri::{self, TaxonRef};
-use observing_db::taxonomy_resolver::{ResolveError, Resolver};
-use observing_taxonomy_gbif::GbifUpstream;
+use observing_db::taxonomy_resolver::{ResolveError, Resolver, TaxonomyUpstream};
+
+use crate::source::Upstream;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Row};
 use tracing::{info, warn};
@@ -89,7 +90,8 @@ pub struct Report {
 /// What a pass talks to.
 pub struct Clients {
     pub pool: PgPool,
-    pub gbif: GbifUpstream,
+    /// The checklist to resolve against; see [`crate::source`].
+    pub upstream: Upstream,
     pub wikidata: WikidataClient,
 }
 
@@ -97,7 +99,7 @@ impl Clients {
     /// Run a pass from `from`, then refresh the `community_ids` matview if any
     /// identification got a key.
     pub async fn run_pass(&self, from: Cursor, opts: &Options) -> Result<Report, sqlx::Error> {
-        let resolver = Resolver::new(&self.pool, &self.gbif);
+        let resolver = Resolver::new(&self.pool, &self.upstream);
         let mut updated_rows = 0;
         let outcome = self
             .run_phases(&resolver, from, opts, &mut updated_rows)
@@ -116,7 +118,7 @@ impl Clients {
 
     async fn run_phases(
         &self,
-        resolver: &Resolver<'_, PgPool, GbifUpstream>,
+        resolver: &Resolver<'_, PgPool, Upstream>,
         from: Cursor,
         opts: &Options,
         updated_rows: &mut u64,
@@ -177,7 +179,7 @@ impl Clients {
     async fn name_phase(
         &self,
         lookup: NameLookup,
-        resolver: &Resolver<'_, PgPool, GbifUpstream>,
+        resolver: &Resolver<'_, PgPool, Upstream>,
         after: Option<&NameKey>,
         opts: &Options,
         updated_rows: &mut u64,
@@ -296,7 +298,7 @@ impl Clients {
     /// the deadline cut the phase short.
     async fn taxon_id_phase(
         &self,
-        resolver: &Resolver<'_, PgPool, GbifUpstream>,
+        resolver: &Resolver<'_, PgPool, Upstream>,
         after: Option<&str>,
         opts: &Options,
         updated_rows: &mut u64,
@@ -330,7 +332,7 @@ impl Clients {
 
         let mut tally = Tally::default();
         for (i, uri) in uris.iter().enumerate() {
-            match resolve_taxon_uri(uri, resolver, &self.wikidata).await {
+            match resolve_taxon_uri(uri, resolver, self.upstream.source(), &self.wikidata).await {
                 Ok(Some(key)) => {
                     tally.resolved += 1;
                     // Stamp every identification carrying this exact URI that
@@ -450,22 +452,21 @@ impl Tally {
     }
 }
 
-/// Resolve a single `taxon_id` URI to the key of its accepted taxon. GBIF URIs
-/// carry the key directly; iNaturalist / Wikidata URIs cross-walk to one through
-/// Wikidata's external-ID properties. Returns `Ok(None)` for an unrecognized
-/// URI, a missing cross-walk, or a key with no upstream match.
+/// Resolve a single `taxon_id` URI to the key of its accepted taxon. GBIF and
+/// Catalogue of Life URIs carry the key directly; iNaturalist / Wikidata URIs
+/// cross-walk to a GBIF key through Wikidata's external-ID properties. Returns
+/// `Ok(None)` for an unrecognized URI, a missing cross-walk, a key from
+/// another `source` than the pass resolves against, or a key with no upstream
+/// match.
 async fn resolve_taxon_uri(
     uri: &str,
-    resolver: &Resolver<'_, PgPool, GbifUpstream>,
+    resolver: &Resolver<'_, PgPool, Upstream>,
+    source: &str,
     wikidata: &WikidataClient,
 ) -> Result<Option<TaxonKey>, ResolveError> {
     let key = match taxon_uri::parse(uri) {
         TaxonRef::Gbif(key) => TaxonKey::gbif(key),
-        // `taxa` only holds GBIF Backbone usages so far.
-        TaxonRef::Col(id) => {
-            warn!(uri = %uri, id = %id, "Catalogue of Life taxon_id not supported yet; skipping");
-            return Ok(None);
-        }
+        TaxonRef::Col(id) => TaxonKey::col(&id),
         TaxonRef::INaturalist(id) => {
             match wikidata
                 .gbif_key_for(WIKIDATA_INATURALIST_PROPERTY, &id)
@@ -490,6 +491,12 @@ async fn resolve_taxon_uri(
             return Ok(None);
         }
     };
+
+    // Keys of the other checklist wait for the migration that maps them across.
+    if key.source() != Some(source) {
+        info!(uri = %uri, key = %key, source, "taxon_id is from another taxonomy source; skipping");
+        return Ok(None);
+    }
 
     match resolver.resolve_by_key(&key).await? {
         Some(row) => Ok(Some(row.accepted_taxon_key.unwrap_or(row.taxon_key))),

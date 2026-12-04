@@ -131,6 +131,8 @@ pub struct AppState {
     /// Pool as `ingester_runtime`, for task routes that write the `ingester`
     /// schema. Only on the worker.
     pub ingester_pool: Option<sqlx::PgPool>,
+    /// Checklist the resolve-taxa task resolves against.
+    pub taxonomy_source: observing_resolve_taxa::source::TaxonomySource,
 }
 
 /// Lets extractors that only need the database (e.g. [`crate::auth::AuthUser`])
