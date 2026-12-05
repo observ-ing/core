@@ -631,9 +631,10 @@ jobs:
       - run: cargo test -p observing-db --test '*'
       # The resolution pass's restamp against a migrated database.
       - run: cargo test -p observing-resolve-taxa --test '*'
-      # The appview's database tests (session auth); the rest of its tests
-      # run in rust-test.
-      - run: cargo test -p observing-appview -- auth::session_tests
+      # The appview's database tests (session auth, and every signed-in
+      # route rejecting bad credentials); the rest of its tests run in
+      # rust-test.
+      - run: cargo test -p observing-appview -- auth::session_tests router::auth_tests
 
   rust-lexicons-check:
     runs-on: ubuntu-latest
