@@ -158,7 +158,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libheif-example
 COPY --link --from=builder /app/target/release/observing-appview /app/observing-appview
 COPY --link --from=frontend-builder /app/dist/public /app/public
 
-ENV RUST_LOG=observing_appview=info,observing_tasks=info
+# The worker runs resolution passes in-process (observing_resolve_taxa).
+ENV RUST_LOG=observing_appview=info,observing_tasks=info,observing_resolve_taxa=info
 ENV PORT=3000
 ENV PUBLIC_PATH=/app/public
 EXPOSE 3000
