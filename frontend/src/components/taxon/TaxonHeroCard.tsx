@@ -55,7 +55,6 @@ export function TaxonHeroCard({ taxon, heroUrl }: TaxonHeroCardProps) {
           sx={{
             fontStyle: taxonNameFontStyle(taxon.scientificName, taxon.rank),
             color: "primary.main",
-            fontWeight: 600,
             fontSize: "1.875rem",
             lineHeight: 1.1,
             letterSpacing: "-0.01em",
