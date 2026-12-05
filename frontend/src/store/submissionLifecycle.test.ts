@@ -483,7 +483,11 @@ describe("session guarantees", () => {
     const model: Model = { submitted: new Map(), everSeen: new Set() };
     const real: Real = { store: makeStore() };
     openLists();
-    for (const cmd of cmds) if (cmd.check(model)) await cmd.run(model, real);
+    for (const cmd of cmds) {
+      // Commands depend on the state left by the preceding command.
+      // oxlint-disable-next-line no-await-in-loop
+      if (cmd.check(model)) await cmd.run(model, real);
+    }
     return [model, real];
   }
 
