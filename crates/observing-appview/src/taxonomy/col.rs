@@ -310,6 +310,24 @@ impl ColClient {
         }
     }
 
+    /// Taxon detail for a scientific name COL matches exactly, or but for
+    /// authorship or spelling variants: never a fuzzy match or an ancestor.
+    pub async fn get_by_exact_name(
+        &self,
+        scientific_name: &str,
+        kingdom: Option<&str>,
+    ) -> Result<Option<TaxonDetail>, ApiError> {
+        let m = self.match_name(scientific_name, kingdom).await?;
+        match m
+            .as_ref()
+            .filter(|m| m.is_exact())
+            .and_then(|m| m.usage.as_ref())
+        {
+            Some(usage) => self.get_by_id(&usage.id).await,
+            None => Ok(None),
+        }
+    }
+
     /// Children of the taxon a scientific name matches.
     pub async fn get_children_by_name(
         &self,
@@ -996,6 +1014,26 @@ mod tests {
         let client = ColClient::with_base_url(&server.uri()).without_wikidata();
         let detail = client.get_by_id("col:5ZLX").await.unwrap().unwrap();
         assert_eq!(detail.scientific_name, "Puma concolor");
+    }
+
+    #[tokio::test]
+    async fn exact_name_lookup_ignores_fuzzy_matches() {
+        let server = MockServer::start().await;
+        mount_json(
+            &server,
+            "/dataset/3LXR/match/nameusage",
+            json!({
+                "type": "fuzzy",
+                "usage": {"id": "4QHKG", "name": "Puma concolor", "status": "accepted"},
+            }),
+        )
+        .await;
+        let client = ColClient::with_base_url(&server.uri()).without_wikidata();
+        assert!(client
+            .get_by_exact_name("Puma concolar", None)
+            .await
+            .unwrap()
+            .is_none());
     }
 
     #[tokio::test]

@@ -3242,6 +3242,7 @@ dependencies = [
 name = "observing-resolve-taxa"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "clap",
  "observing-bootstrap",
  "observing-db",
@@ -3255,6 +3256,7 @@ dependencies = [
  "tracing-stackdriver",
  "tracing-subscriber",
  "wikidata-client",
+ "wiremock",
 ]
 
 [[package]]
