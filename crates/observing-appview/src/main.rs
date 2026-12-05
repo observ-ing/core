@@ -47,11 +47,13 @@ use taxonomy_client::TaxonomyClient;
 
 #[tokio::main]
 async fn main() {
-    // Initialize tracing
+    // Initialize tracing. The resolution pass (observing_resolve_taxa) runs
+    // in-process on the worker, and logs what it couldn't resolve.
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "observing_appview=info,observing_tasks=info".into()),
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                "observing_appview=info,observing_tasks=info,observing_resolve_taxa=info".into()
+            }),
         )
         .json()
         .init();
@@ -119,7 +121,7 @@ async fn main() {
     let state = AppState {
         pool,
         resolver: Arc::new(atproto_identity::IdentityResolver::from_env()),
-        taxonomy: Arc::new(TaxonomyClient::new()),
+        taxonomy: Arc::new(TaxonomyClient::new(config.taxonomy_source)),
         species_id,
         species_id_live,
         service_status,

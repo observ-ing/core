@@ -629,6 +629,8 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v1
       - uses: Swatinem/rust-cache@v2
       - run: cargo test -p observing-db --test '*'
+      # The resolution pass's restamp against a migrated database.
+      - run: cargo test -p observing-resolve-taxa --test '*'
       # The appview's database tests (session auth); the rest of its tests
       # run in rust-test.
       - run: cargo test -p observing-appview -- auth::session_tests
@@ -890,7 +892,7 @@ jobs:
             --concurrency=4 \
             --timeout=900 \
             --add-cloudsql-instances=$PROJECT_ID:$REGION:observing-db \
-            --set-env-vars="^|^DB_HOST=/cloudsql/$PROJECT_ID:$REGION:observing-db|DB_NAME=observing|DB_USER=appview_runtime|INGESTER_DB_USER=ingester_runtime|PUBLIC_URL=$PUBLIC_URL|APPVIEW_TASK_ROUTES=1" \
+            --set-env-vars="^|^DB_HOST=/cloudsql/$PROJECT_ID:$REGION:observing-db|DB_NAME=observing|DB_USER=appview_runtime|INGESTER_DB_USER=ingester_runtime|PUBLIC_URL=$PUBLIC_URL|APPVIEW_TASK_ROUTES=1|TAXONOMY_SOURCE=col" \
             --set-secrets=DB_PASSWORD=observing-db-appview-password:latest,INGESTER_DB_PASSWORD=observing-db-ingester-password:latest,INAT_CLIENT_ID=INAT_CLIENT_ID:latest,INAT_CLIENT_SECRET=INAT_CLIENT_SECRET:latest
 
       - name: Deploy tap-ingester
@@ -917,7 +919,7 @@ jobs:
             --region=$REGION \
             --allow-unauthenticated \
             --add-cloudsql-instances=$PROJECT_ID:$REGION:observing-db \
-            --set-env-vars="^|^DB_HOST=/cloudsql/$PROJECT_ID:$REGION:observing-db|DB_NAME=observing|DB_USER=appview_runtime|PUBLIC_URL=$PUBLIC_URL|SPECIES_ID_SERVICE_URL=${{ steps.urls.outputs.species_id }}|SPECIES_ID_LIVE_SERVICE_URL=${{ steps.urls.outputs.species_id_live }}|INGESTER_URL=$INGESTER_URL|GCP_PROJECT_ID=$PROJECT_ID|HIDDEN_DIDS=did:plc:jh6n3ntljfhhtr4jbvrm3k5b|ADMIN_DIDS=did:plc:vozr2os4b4sxrxr6opde5js5|CORS_ORIGINS=https://observ.ing,https://exact.observ.ing|APP_REDIRECT_URIS=https://exact.observ.ing/.exact/auth/callback,ing.observ.exact:/oauth" \
+            --set-env-vars="^|^DB_HOST=/cloudsql/$PROJECT_ID:$REGION:observing-db|DB_NAME=observing|DB_USER=appview_runtime|PUBLIC_URL=$PUBLIC_URL|SPECIES_ID_SERVICE_URL=${{ steps.urls.outputs.species_id }}|SPECIES_ID_LIVE_SERVICE_URL=${{ steps.urls.outputs.species_id_live }}|INGESTER_URL=$INGESTER_URL|GCP_PROJECT_ID=$PROJECT_ID|HIDDEN_DIDS=did:plc:jh6n3ntljfhhtr4jbvrm3k5b|ADMIN_DIDS=did:plc:vozr2os4b4sxrxr6opde5js5|CORS_ORIGINS=https://observ.ing,https://exact.observ.ing|APP_REDIRECT_URIS=https://exact.observ.ing/.exact/auth/callback,ing.observ.exact:/oauth|TAXONOMY_SOURCE=col" \
             --set-secrets=DB_PASSWORD=observing-db-appview-password:latest,INAT_CLIENT_ID=INAT_CLIENT_ID:latest,INAT_CLIENT_SECRET=INAT_CLIENT_SECRET:latest \
             --format='value(status.url)')
           echo "url=$URL" >> $GITHUB_OUTPUT

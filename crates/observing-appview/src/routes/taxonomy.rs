@@ -249,8 +249,9 @@ pub async fn get_taxon_occurrences_by_kingdom_name(
     }))
 }
 
-/// Resolve `/api/taxa/{id}`-style input to a TaxonDetail. Accepts either a
-/// GBIF id (`gbif:NNN` / bare numeric) or a scientific name (e.g. a kingdom
+/// Resolve `/api/taxa/{id}`-style input to a TaxonDetail. Accepts a GBIF id
+/// (`gbif:NNN` / bare numeric), a Catalogue of Life id (`col:ID`), or a
+/// scientific name (e.g. a kingdom
 /// name like `Animalia`).
 async fn resolve_taxon_by_id_or_name(
     state: &AppState,
@@ -259,7 +260,7 @@ async fn resolve_taxon_by_id_or_name(
     if let Some(detail) = state.taxonomy.get_by_id(id).await? {
         return Ok(Some(detail));
     }
-    if id.starts_with("gbif:") || id.parse::<u64>().is_ok() {
+    if id.starts_with("gbif:") || id.starts_with("col:") || id.parse::<u64>().is_ok() {
         return Ok(None);
     }
     state.taxonomy.get_by_name(id, None).await
@@ -270,7 +271,7 @@ async fn resolve_taxon_by_id_or_name(
     get,
     path = "/api/taxa/{id}",
     tag = "taxonomy",
-    params(("id" = String, Path, description = "GBIF taxon id (`gbif:2878688` or `2878688`), or a scientific name")),
+    params(("id" = String, Path, description = "GBIF taxon id (`gbif:2878688` or `2878688`), Catalogue of Life id (`col:4QHKG`), or a scientific name")),
     responses(
         (status = 200, description = "The taxon, with how many occurrences it has", body = TaxonDetailWithCount),
         (status = 404, description = "No such taxon", body = ErrorResponse),
@@ -307,7 +308,7 @@ pub async fn get_taxon_by_id(
     get,
     path = "/api/taxa/{id}/occurrences",
     tag = "taxonomy",
-    params(("id" = String, Path, description = "GBIF taxon id (`gbif:2878688` or `2878688`), or a scientific name"), TaxonOccurrenceParams),
+    params(("id" = String, Path, description = "GBIF taxon id (`gbif:2878688` or `2878688`), Catalogue of Life id (`col:4QHKG`), or a scientific name"), TaxonOccurrenceParams),
     security((), ("session" = []), ("bearer" = [])),
     responses(
         (status = 200, description = "A page of occurrences", body = OccurrenceListResponse),

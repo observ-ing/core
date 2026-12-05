@@ -231,6 +231,135 @@ impl WikidataClient {
             })
             .collect()
     }
+
+    /// Fetch the taxon items matching external IDs on `property`, with their
+    /// entity URL, English label, taxon name (P225), English common names
+    /// (P1843) and an image (P18) as a thumbnail `thumbnail_width` wide.
+    ///
+    /// Keyed by external ID. When several items carry the same ID, the first
+    /// returned wins.
+    pub async fn get_taxa_by_property(
+        &self,
+        property: &str,
+        ids: &[&str],
+        thumbnail_width: u32,
+    ) -> HashMap<String, TaxonEntity> {
+        if ids.is_empty() || !is_property_id(property) {
+            return HashMap::new();
+        }
+
+        let values: String = ids
+            .iter()
+            .map(|id| format!("\"{}\"", escape_literal(id)))
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        let query = format!(
+            r#"SELECT ?external_id ?item ?itemLabel ?taxon_name (SAMPLE(?image) AS ?image)
+       (GROUP_CONCAT(DISTINCT ?common; separator="{COMMON_NAME_SEPARATOR}") AS ?common_names) WHERE {{
+    VALUES ?external_id {{ {values} }} .
+    ?item wdt:{property} ?external_id .
+    OPTIONAL {{ ?item wdt:P225 ?taxon_name }} .
+    OPTIONAL {{ ?item wdt:P18 ?image }} .
+    OPTIONAL {{ ?item wdt:P1843 ?common . FILTER(LANG(?common) = "en") }} .
+    SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+}} GROUP BY ?external_id ?item ?itemLabel ?taxon_name"#,
+        );
+
+        /// One row per item. Everything but the ID and item is `OPTIONAL`.
+        #[derive(Deserialize)]
+        struct Row {
+            external_id: String,
+            item: String,
+            #[serde(rename = "itemLabel")]
+            item_label: Option<String>,
+            taxon_name: Option<String>,
+            image: Option<String>,
+            common_names: Option<String>,
+        }
+
+        let rows: Vec<Row> = match self.client.query_into(&query).await {
+            Ok(r) => r,
+            Err(e) => {
+                warn!(error = ?e, "Wikidata taxon lookup failed");
+                return HashMap::new();
+            }
+        };
+
+        let mut taxa = HashMap::new();
+        for row in rows {
+            let entity_url = row.item.replace(
+                "http://www.wikidata.org/entity/",
+                "https://www.wikidata.org/wiki/",
+            );
+            let qid = entity_url
+                .rsplit('/')
+                .next()
+                .unwrap_or_default()
+                .to_string();
+            // Without an English label the service echoes the QID.
+            let label = row.item_label.filter(|l| *l != qid);
+            let common_names = row
+                .common_names
+                .map(|names| {
+                    names
+                        .split(COMMON_NAME_SEPARATOR)
+                        .filter(|n| !n.trim().is_empty())
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            taxa.entry(row.external_id).or_insert(TaxonEntity {
+                entity_url,
+                label,
+                taxon_name: row.taxon_name,
+                common_names,
+                image: row.image.map(|i| to_thumbnail_url(&i, thumbnail_width)),
+            });
+        }
+        taxa
+    }
+}
+
+/// Joins a taxon's common names in one SPARQL result.
+const COMMON_NAME_SEPARATOR: char = '|';
+
+/// A taxon item from [`WikidataClient::get_taxa_by_property`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaxonEntity {
+    /// e.g. `https://www.wikidata.org/wiki/Q35255`.
+    pub entity_url: String,
+    /// English label, which for a well-known taxon is usually its common
+    /// name ("cougar") and otherwise its scientific name.
+    pub label: Option<String>,
+    /// Taxon name (P225).
+    pub taxon_name: Option<String>,
+    /// English common names (P1843), in no particular order.
+    pub common_names: Vec<String>,
+    /// Thumbnail of the item's image (P18).
+    pub image: Option<String>,
+}
+
+impl TaxonEntity {
+    /// The English common name: the label when it isn't just the taxon name,
+    /// else the alphabetically first P1843 name. Capitalized, since Wikidata
+    /// labels are lowercase ("cougar").
+    pub fn common_name(&self) -> Option<String> {
+        let label = self.label.as_deref().filter(|label| {
+            self.taxon_name
+                .as_deref()
+                .is_none_or(|name| !label.eq_ignore_ascii_case(name))
+        });
+        let name = label.map(str::to_string).or_else(|| {
+            self.common_names
+                .iter()
+                .min_by_key(|n| n.to_lowercase())
+                .cloned()
+        })?;
+        let mut chars = name.chars();
+        let first = chars.next()?;
+        Some(first.to_uppercase().chain(chars).collect())
+    }
 }
 
 impl Default for WikidataClient {
@@ -313,5 +442,67 @@ mod tests {
         assert!(!is_property_id("Q846"));
         assert!(!is_property_id("P846; DROP"));
         assert!(!is_property_id(""));
+    }
+
+    fn entity(label: Option<&str>, taxon_name: Option<&str>, common: &[&str]) -> TaxonEntity {
+        TaxonEntity {
+            entity_url: "https://www.wikidata.org/wiki/Q1".into(),
+            label: label.map(str::to_string),
+            taxon_name: taxon_name.map(str::to_string),
+            common_names: common.iter().map(|n| n.to_string()).collect(),
+            image: None,
+        }
+    }
+
+    #[test]
+    fn a_common_label_is_the_common_name() {
+        let cougar = entity(
+            Some("cougar"),
+            Some("Puma concolor"),
+            &["puma", "mountain lion"],
+        );
+        assert_eq!(cougar.common_name().as_deref(), Some("Cougar"));
+    }
+
+    #[test]
+    fn a_scientific_label_defers_to_the_common_names() {
+        let woodlice = entity(
+            Some("Oniscidea"),
+            Some("Oniscidea"),
+            &["woodlice", "sow bug"],
+        );
+        assert_eq!(woodlice.common_name().as_deref(), Some("Sow bug"));
+        let oak = entity(
+            Some("Quercus agrifolia"),
+            Some("Quercus agrifolia"),
+            &["Coast Live Oak"],
+        );
+        assert_eq!(oak.common_name().as_deref(), Some("Coast Live Oak"));
+    }
+
+    #[test]
+    fn no_common_name_without_one() {
+        assert_eq!(
+            entity(Some("Bermudella"), Some("Bermudella"), &[]).common_name(),
+            None
+        );
+        assert_eq!(entity(None, None, &[]).common_name(), None);
+    }
+
+    /// Against the live endpoint: `cargo test -p wikidata-client -- --ignored`.
+    #[tokio::test]
+    #[ignore = "calls query.wikidata.org"]
+    async fn live_taxa_by_catalogue_of_life_id() {
+        let client = WikidataClient::new();
+        let taxa = client
+            .get_taxa_by_property("P10585", &["4QHKG", "7NFHZ"], 200)
+            .await;
+        let cougar = &taxa["4QHKG"];
+        assert_eq!(cougar.common_name().as_deref(), Some("Cougar"));
+        assert!(cougar
+            .image
+            .as_deref()
+            .is_some_and(|i| i.ends_with("?width=200")));
+        assert!(taxa["7NFHZ"].common_name().is_some());
     }
 }

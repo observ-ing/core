@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { buildTaxonUrl, gbifKeyFromTaxonId, nameToSlug, slugToName } from "./taxonSlug";
+import {
+  buildTaxonUrl,
+  colIdFromTaxonId,
+  gbifKeyFromTaxonId,
+  nameToSlug,
+  slugToName,
+} from "./taxonSlug";
 
 describe("nameToSlug", () => {
   it("replaces spaces with hyphens", () => {
@@ -70,7 +76,36 @@ describe("gbifKeyFromTaxonId", () => {
   });
 });
 
+describe("colIdFromTaxonId", () => {
+  it("reads the id from a Catalogue of Life taxon URI", () => {
+    expect(colIdFromTaxonId("https://www.catalogueoflife.org/data/taxon/7NFHZ")).toBe("7NFHZ");
+    expect(colIdFromTaxonId("http://catalogueoflife.org/data/taxon/4QHKG/")).toBe("4QHKG");
+  });
+
+  it("reads the id from the col: shorthand and gbif.org's COL pages", () => {
+    expect(colIdFromTaxonId("col:7NFHZ")).toBe("7NFHZ");
+    expect(colIdFromTaxonId("https://www.gbif.org/taxon/7NFHZ")).toBe("7NFHZ");
+  });
+
+  it("returns null for other sources and missing values", () => {
+    expect(colIdFromTaxonId("https://www.gbif.org/species/9747581")).toBeNull();
+    expect(colIdFromTaxonId("gbif:9747581")).toBeNull();
+    expect(colIdFromTaxonId(undefined)).toBeNull();
+  });
+});
+
 describe("buildTaxonUrl", () => {
+  it("links by Catalogue of Life id when the taxonID has one", () => {
+    expect(
+      buildTaxonUrl(
+        "Oniscidea",
+        "Animalia",
+        "suborder",
+        "https://www.catalogueoflife.org/data/taxon/7NFHZ",
+      ),
+    ).toBe("/taxon/col:7NFHZ");
+  });
+
   it("links by GBIF key when the taxonID has one", () => {
     expect(
       buildTaxonUrl("Anisoptera", "Animalia", "genus", "https://www.gbif.org/species/9747581"),

@@ -9,6 +9,12 @@ import type { TaxonReference } from "./TaxonReference";
 export type TaxonDetailWithCount = {
   observationCount: bigint;
   id: string;
+  /**
+   * Stable URI for this taxon, suitable for Darwin Core dwc:taxonID: a
+   * GBIF species URI or a Catalogue of Life taxon URI. Like
+   * [`TaxonResult::taxon_id`], distinct from the path-based `id`.
+   */
+  taxonId?: string;
   scientificName: string;
   commonName?: string;
   photoUrl?: string;
