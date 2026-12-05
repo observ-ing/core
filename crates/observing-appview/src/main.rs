@@ -12,6 +12,7 @@ mod openapi;
 mod rate_limit;
 mod resolver;
 mod responses;
+mod router;
 mod routes;
 mod service_status;
 mod species_id_client;
@@ -26,19 +27,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::DefaultBodyLimit;
-use axum::http::{header, Method};
 use axum::middleware as axum_middleware;
 use axum::response::IntoResponse;
-use axum::routing::{get, post};
-use axum::Router;
 use observing_bootstrap::db::PoolConfig;
-use tower_http::compression::CompressionLayer;
-use tower_http::cors::{Any, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
 use tracing::{info, warn};
-use utoipa::OpenApi;
-use utoipa_swagger_ui::SwaggerUi;
 
 use config::Config;
 use species_id_client::SpeciesIdClient;
@@ -144,230 +137,7 @@ async fn main() {
         info!("iNaturalist cross-posting enabled");
     }
 
-    // CORS
-    let cors = if config.cors_origins.iter().any(|o| o == "*") {
-        CorsLayer::new()
-            .allow_origin(Any)
-            .allow_methods(Any)
-            .allow_headers(Any)
-    } else {
-        let origins: Vec<_> = config
-            .cors_origins
-            .iter()
-            .filter_map(|o| o.parse().ok())
-            .collect();
-        CorsLayer::new()
-            .allow_origin(origins)
-            .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
-            .allow_headers([header::CONTENT_TYPE, header::COOKIE, header::AUTHORIZATION])
-            .allow_credentials(true)
-    };
-
-    // Routes that fetch from other servers for anonymous callers. Login is a
-    // person typing a handle; media is a page of images, but only cache
-    // misses do outbound work, so its limit is generous. Production only:
-    // locally there's no X-Forwarded-For, so every request (including a
-    // whole e2e run) would share one bucket.
-    let rate_limits_on = config.public_url.is_some();
-    let limited = |limiter: rate_limit::IpRateLimiter| {
-        let limiter = Arc::new(limiter);
-        axum_middleware::from_fn(move |req, next: axum_middleware::Next| {
-            let limiter = limiter.clone();
-            async move {
-                if rate_limits_on {
-                    rate_limit::limit(limiter, req, next).await
-                } else {
-                    next.run(req).await
-                }
-            }
-        })
-    };
-    let login_limit = limited(rate_limit::IpRateLimiter::new("oauth_login", 10, 1.0 / 6.0));
-    let media_limit = limited(rate_limit::IpRateLimiter::new("media", 300, 10.0));
-
-    let app = Router::new()
-        // Health
-        .route("/health", get(routes::health::health))
-        // OAuth
-        .route(
-            "/oauth/client-metadata.json",
-            get(routes::oauth::client_metadata),
-        )
-        .route(
-            "/oauth/login",
-            get(routes::oauth::login).layer(login_limit.clone()),
-        )
-        .route(
-            "/oauth/app/login",
-            get(routes::oauth::app_login).layer(login_limit),
-        )
-        .route("/oauth/app/token", post(routes::oauth::app_token))
-        .route("/oauth/callback", get(routes::oauth::callback))
-        .route("/oauth/logout", post(routes::oauth::logout))
-        .route("/oauth/me", get(routes::oauth::me))
-        // Occurrences - specific routes before wildcard
-        .route(
-            "/api/occurrences/nearby",
-            get(routes::occurrences::get_nearby),
-        )
-        .route("/api/occurrences/feed", get(routes::occurrences::get_feed))
-        .route("/api/occurrences/bbox", get(routes::occurrences::get_bbox))
-        .route(
-            "/api/occurrences/geojson",
-            get(routes::occurrences::get_geojson),
-        )
-        .route(
-            "/api/occurrences/{*uri}",
-            get(routes::occurrences::get_occurrence).delete(routes::occurrences::delete_occurrence),
-        )
-        // Occurrences write (no wildcard)
-        .route(
-            "/api/occurrences",
-            post(routes::occurrences::create_occurrence)
-                .put(routes::occurrences::update_occurrence),
-        )
-        // Feeds
-        .route("/api/feeds/explore", get(routes::feeds::get_explore))
-        .route("/api/feeds/home", get(routes::feeds::get_home))
-        // Profiles
-        .route(
-            "/api/profiles/{did}/feed",
-            get(routes::profiles::get_profile_feed),
-        )
-        // Identifications
-        .route(
-            "/api/identifications",
-            post(routes::identifications::create_identification),
-        )
-        .route(
-            "/api/identifications/{*uri}",
-            get(routes::identifications::get_for_occurrence)
-                .delete(routes::identifications::delete_identification),
-        )
-        // Comments
-        .route("/api/comments", post(routes::comments::create_comment))
-        // Likes
-        .route(
-            "/api/likes",
-            post(routes::likes::create_like).delete(routes::likes::delete_like),
-        )
-        // Interactions
-        .route(
-            "/api/interactions",
-            post(routes::interactions::create_interaction),
-        )
-        .route(
-            "/api/interactions/occurrence/{*uri}",
-            get(routes::interactions::get_for_occurrence),
-        )
-        // Notifications
-        .route("/api/notifications", get(routes::notifications::list))
-        .route(
-            "/api/notifications/unread-count",
-            get(routes::notifications::unread_count),
-        )
-        .route(
-            "/api/notifications/read",
-            post(routes::notifications::mark_read),
-        )
-        // User preferences
-        .route(
-            "/api/user/preferences",
-            get(routes::preferences::get_preferences).put(routes::preferences::update_preferences),
-        )
-        .route(
-            "/api/user/upload-limit",
-            get(routes::upload_limit::get_upload_limit),
-        )
-        // iNaturalist cross-posting
-        .route("/api/inat/authorize", get(routes::inat::authorize))
-        .route("/api/inat/callback", get(routes::inat::callback))
-        .route("/api/inat/link", post(routes::inat::link_from_app))
-        .route(
-            "/api/inat/account",
-            get(routes::inat::get_account).delete(routes::inat::delete_account),
-        )
-        .route("/api/inat/crosspost", post(routes::inat::create_crosspost))
-        .route(
-            "/api/inat/crosspost/{*uri}",
-            get(routes::inat::get_crosspost),
-        )
-        // Actors
-        // Species identification
-        .route("/api/species-id", post(routes::species_id::identify))
-        .route("/api/species-id/status", get(routes::species_id::status))
-        .route("/api/status", get(routes::status::get_status))
-        .route(
-            "/api/csp-report",
-            post(routes::csp_report::csp_report)
-                .layer(DefaultBodyLimit::max(routes::csp_report::MAX_REPORT_BYTES)),
-        )
-        // Taxonomy
-        .route("/api/taxa/search", get(routes::taxonomy::search))
-        .route("/api/taxa/validate", get(routes::taxonomy::validate))
-        .route(
-            "/api/taxa/{kingdom}/{name}",
-            get(routes::taxonomy::get_taxon_by_kingdom_name),
-        )
-        .route(
-            "/api/taxa/{kingdom}/{name}/children",
-            get(routes::taxonomy::get_children_by_kingdom_name),
-        )
-        .route(
-            "/api/taxa/{kingdom}/{name}/occurrences",
-            get(routes::taxonomy::get_taxon_occurrences_by_kingdom_name),
-        )
-        .route("/api/taxa/{id}", get(routes::taxonomy::get_taxon_by_id))
-        .route(
-            "/api/taxa/{id}/occurrences",
-            get(routes::taxonomy::get_taxon_occurrences_by_id),
-        )
-        // HTML admin browser (axum-admin), gated by AdminAuth. The legacy
-        // `/admin` React page and `/admin/collections|tables` JSON API
-        // were folded into this in #475's follow-up — `/admin` redirects
-        // here so old bookmarks keep working.
-        .route("/admin", get(routes::admin_browse::redirect_to_browse))
-        .nest_service("/admin/browse", routes::admin_browse::router(state.clone()))
-        // Media (blob/thumb cache, formerly observing-media-proxy)
-        .route(
-            "/api/media/heic-to-jpeg",
-            // Raw HEIC bytes rather than base64 JSON; a large phone photo is
-            // ~5-10MB.
-            post(routes::heic::heic_to_jpeg).layer(DefaultBodyLimit::max(25 * 1024 * 1024)),
-        )
-        .route("/media/health", get(routes::media::health))
-        .route(
-            "/media/blob/{did}/{cid}",
-            get(routes::media::get_blob).layer(media_limit.clone()),
-        )
-        .route(
-            "/media/thumb/{did}/{cid}",
-            get(routes::media::get_thumb).layer(media_limit),
-        )
-        // OpenAPI spec and a Swagger UI to browse it
-        .merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", openapi::ApiDoc::openapi()))
-        // What Cloud Tasks calls, on the private worker only
-        .merge(if config.task_routes {
-            info!("Serving task routes");
-            routes::tasks::router()
-        } else {
-            Router::new()
-        })
-        .layer(DefaultBodyLimit::max(150 * 1024 * 1024)) // 150MB for base64-encoded images
-        .layer(CompressionLayer::new())
-        .layer(axum_middleware::from_fn({
-            let policy = Arc::new(middleware::OriginPolicy::new(
-                &config.cors_origins,
-                config.public_url.as_deref(),
-            ));
-            move |req, next| middleware::check_origin(policy.clone(), req, next)
-        }))
-        .layer(cors)
-        .layer(axum_middleware::map_response({
-            let is_production = config.public_url.is_some();
-            move |response| middleware::security_headers(response, is_production)
-        }))
-        .with_state(state);
+    let app = router::api(state, &config.cors_origins, config.task_routes);
 
     // Serve the frontend: use pre-built static files if available, otherwise proxy to Vite
     let built_public = std::env::var("PUBLIC_PATH")
