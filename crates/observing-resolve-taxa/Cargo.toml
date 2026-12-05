@@ -24,3 +24,7 @@ tracing-stackdriver = { workspace = true }
 [[bin]]
 name = "observing-resolve-taxa"
 path = "src/main.rs"
+
+[dev-dependencies]
+chrono = { workspace = true }
+wiremock = "0.6"

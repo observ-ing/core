@@ -14,6 +14,9 @@
 //!   on-demand backfill.
 //! - **Loop** (with `--interval-secs N`): runs a pass, sleeps `N` seconds,
 //!   repeats.
+//! - **Restamp** (with `--restamp`): instead of resolving, moves
+//!   identifications keyed to another checklist over to this one, by name
+//!   (GBIF keys to the Catalogue of Life, after the switch). One-shot.
 //!
 //! In production, passes run on Cloud Tasks in `observing-worker`: tap-ingester
 //! asks for one the minute after it writes an identification.
@@ -22,6 +25,7 @@
 //!   cargo run -p observing-resolve-taxa
 //!   cargo run -p observing-resolve-taxa -- --interval-secs 300
 //!   cargo run -p observing-resolve-taxa -- --rate-limit-ms 200 --limit 1000
+//!   cargo run -p observing-resolve-taxa -- --taxonomy-source col --restamp --dry-run
 
 use std::process::ExitCode;
 use std::time::Duration;
@@ -60,6 +64,11 @@ struct Cli {
     /// start another. Without this flag, exit after one pass.
     #[arg(long)]
     interval_secs: Option<u64>,
+
+    /// Re-key identifications keyed to another checklist than the one
+    /// resolved against, by name, instead of resolving unkeyed ones.
+    #[arg(long, conflicts_with = "interval_secs")]
+    restamp: bool,
 }
 
 #[tokio::main]
@@ -108,7 +117,12 @@ async fn main() -> ExitCode {
         deadline: None,
     };
     loop {
-        match clients.run_pass(Cursor::default(), &opts).await {
+        let from = if cli.restamp {
+            Cursor::Restamp { after: None }
+        } else {
+            Cursor::default()
+        };
+        match clients.run_pass(from, &opts).await {
             Ok(report) => {
                 debug_assert_eq!(report.outcome, Outcome::Complete);
                 info!(updated_rows = report.updated_rows, "Pass complete");

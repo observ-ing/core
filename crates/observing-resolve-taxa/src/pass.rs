@@ -7,6 +7,10 @@
 //! pass cut short by a deadline returns a [`Cursor`] and a later call picks
 //! up after the last item it handled. Rows resolved in the meantime simply
 //! drop out of the set.
+//!
+//! A pass started at [`Cursor::Restamp`] does something else: it moves
+//! identifications keyed to another checklist over to the pass's own (see
+//! [`NameLookup::Restamp`]). Ordinary passes never start there.
 
 use std::time::{Duration, Instant};
 
@@ -39,6 +43,12 @@ pub enum Cursor {
     },
     /// Keying names to the ancestor they spell out, after `after` if set.
     NamedAncestors {
+        #[serde(default)]
+        after: Option<NameKey>,
+    },
+    /// Re-keying identifications keyed to another checklist, after `after`
+    /// if set. Only a pass started here runs it, and it runs nothing else.
+    Restamp {
         #[serde(default)]
         after: Option<NameKey>,
     },
@@ -123,6 +133,24 @@ impl Clients {
         opts: &Options,
         updated_rows: &mut u64,
     ) -> Result<Outcome, sqlx::Error> {
+        if let Cursor::Restamp { after } = &from {
+            let stopped = self
+                .name_phase(
+                    NameLookup::Restamp,
+                    resolver,
+                    after.as_ref(),
+                    opts,
+                    updated_rows,
+                )
+                .await?;
+            return Ok(match stopped {
+                Some(stopped) => Outcome::Paused(Cursor::Restamp {
+                    after: Some(stopped),
+                }),
+                None => Outcome::Complete,
+            });
+        }
+
         // A pass starts in the cursor's phase and runs every later phase
         // from the top.
         let mut from = from;
@@ -173,9 +201,10 @@ impl Clients {
         Ok(Outcome::Complete)
     }
 
-    /// Resolve unresolved identifications by `(scientific_name, kingdom)`,
-    /// with `lookup` saying how. Returns the last pair handled if the
-    /// deadline cut the phase short.
+    /// Resolve identifications by `(scientific_name, kingdom)`, with
+    /// `lookup` saying which and how: unresolved ones, or for
+    /// [`NameLookup::Restamp`] those keyed to another checklist. Returns the
+    /// last pair handled if the deadline cut the phase short.
     async fn name_phase(
         &self,
         lookup: NameLookup,
@@ -187,11 +216,16 @@ impl Clients {
         // Distinct pairs that still need a key, in the order the cursor follows.
         // Pulled in one shot; if the backlog ever outgrows memory, page
         // through the same set instead. Only a name of two or more words can
-        // spell out an ancestor.
+        // spell out an ancestor. A restamp takes the pairs keyed to another
+        // checklist than `$5` instead.
+        let source = self.upstream.source();
+        let restamp = lookup == NameLookup::Restamp;
         let pairs: Vec<NameKey> = sqlx::query(
             r#"SELECT DISTINCT scientific_name, kingdom
                FROM identifications
-               WHERE accepted_taxon_key IS NULL
+               WHERE (CASE WHEN $6::bool
+                           THEN split_part(accepted_taxon_key, ':', 1) <> $5
+                           ELSE accepted_taxon_key IS NULL END)
                  AND scientific_name <> ''
                  AND (NOT $4::bool OR btrim(scientific_name) LIKE '% %')
                  AND ($1::text IS NULL
@@ -206,6 +240,8 @@ impl Clients {
         .bind(after.and_then(|k| k.kingdom.as_deref()))
         .bind(opts.limit)
         .bind(lookup == NameLookup::NamedAncestor)
+        .bind(source)
+        .bind(restamp)
         .fetch_all(&self.pool)
         .await?
         .into_iter()
@@ -234,12 +270,13 @@ impl Clients {
             let kingdom = pair.kingdom.as_deref();
             let resolved = match lookup {
                 NameLookup::Match => resolver.resolve_by_name(name, kingdom).await,
-                NameLookup::NamedAncestor => resolver
-                    .resolve_fallback_by_name(name, kingdom)
-                    .await
-                    .map(|row| {
-                        row.filter(|row| is_named_ancestor(name, &row.rank, &row.scientific_name))
-                    }),
+                NameLookup::NamedAncestor => named_ancestor(resolver, name, kingdom).await,
+                NameLookup::Restamp => match resolver.resolve_by_name(name, kingdom).await {
+                    Ok(None) if name.trim().contains(' ') => {
+                        named_ancestor(resolver, name, kingdom).await
+                    }
+                    resolved => resolved,
+                },
             };
             match resolved {
                 Ok(Some(row)) => {
@@ -247,17 +284,22 @@ impl Clients {
                     let key = row.accepted_taxon_key.unwrap_or(row.taxon_key);
                     // Stamp every matching identification in one update. Uses
                     // the same (name, optional-kingdom) shape as resolution so
-                    // multi-row hits share the cost.
+                    // multi-row hits share the cost, and the same choice of
+                    // rows as the pairs.
                     let update = sqlx::query(
                         r#"UPDATE identifications
                            SET accepted_taxon_key = $1, indexed_at = NOW()
-                           WHERE accepted_taxon_key IS NULL
+                           WHERE (CASE WHEN $5::bool
+                                       THEN split_part(accepted_taxon_key, ':', 1) <> $4
+                                       ELSE accepted_taxon_key IS NULL END)
                              AND scientific_name = $2
                              AND ($3::text IS NULL OR kingdom = $3)"#,
                     )
                     .bind(key)
                     .bind(name)
                     .bind(kingdom)
+                    .bind(source)
+                    .bind(restamp)
                     .execute(&self.pool)
                     .await;
                     match update {
@@ -268,7 +310,13 @@ impl Clients {
                         }
                     }
                 }
-                Ok(None) => tally.not_found += 1,
+                Ok(None) => {
+                    tally.not_found += 1;
+                    if restamp {
+                        // Keeps its old key; listed for review.
+                        info!(name = %name, kingdom = ?kingdom, source, "No match to restamp with; keeping the old key");
+                    }
+                }
                 Err(e) => {
                     tally.errors += 1;
                     warn!(name = %name, kingdom = ?kingdom, error = %e, "Resolve failed");
@@ -387,6 +435,11 @@ enum NameLookup {
     /// The ancestor GBIF falls back to, when the name spells it out (see
     /// [`is_named_ancestor`]). The last resort, after the taxonID phase.
     NamedAncestor,
+    /// For identifications keyed to another checklist (GBIF keys, after the
+    /// switch to the Catalogue of Life): the taxon the name names, else the
+    /// ancestor it spells out, in the pass's checklist. A name with neither
+    /// keeps its old key, so it stays on its taxon pages, and is logged.
+    Restamp,
 }
 
 impl NameLookup {
@@ -394,8 +447,22 @@ impl NameLookup {
         match self {
             NameLookup::Match => "Name phase",
             NameLookup::NamedAncestor => "Named-ancestor phase",
+            NameLookup::Restamp => "Restamp phase",
         }
     }
+}
+
+/// The ancestor the upstream falls back to for `name`, when the name spells
+/// it out.
+async fn named_ancestor(
+    resolver: &Resolver<'_, PgPool, Upstream>,
+    name: &str,
+    kingdom: Option<&str>,
+) -> Result<Option<observing_db::taxa::TaxonRow>, ResolveError> {
+    Ok(resolver
+        .resolve_fallback_by_name(name, kingdom)
+        .await?
+        .filter(|row| is_named_ancestor(name, &row.rank, &row.scientific_name)))
 }
 
 /// Whether the taxon GBIF fell back to for `scientific_name`, with
@@ -551,10 +618,22 @@ mod tests {
                     kingdom: None,
                 }),
             },
+            Cursor::Restamp {
+                after: Some(NameKey {
+                    scientific_name: "Oniscidea".into(),
+                    kingdom: Some("Animalia".into()),
+                }),
+            },
         ] {
             let json = serde_json::to_value(&cursor).unwrap();
             assert_eq!(serde_json::from_value::<Cursor>(json).unwrap(), cursor);
         }
+    }
+
+    #[test]
+    fn a_restamp_starts_from_its_bare_phase() {
+        let cursor: Cursor = serde_json::from_value(json!({ "phase": "restamp" })).unwrap();
+        assert_eq!(cursor, Cursor::Restamp { after: None });
     }
 
     #[test]

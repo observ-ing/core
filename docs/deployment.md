@@ -83,6 +83,20 @@ Adding a task to an existing setup: run the queue loop and the scheduler loop ab
 
 Moving from `observing-resolve-taxa` (#955): the queue, account and bindings stay. Grant `run.invoker` on the worker as above, point the backstop at it with `gcloud scheduler jobs update http resolve-taxa-backstop --uri=$URL/tasks/resolve-taxa --oidc-service-account-email=$INVOKER --oidc-token-audience=$URL` (gcloud refuses the audience without the account), then `gcloud run services delete observing-resolve-taxa`.
 
+#### Moving identifications to the Catalogue of Life
+
+Switching `TAXONOMY_SOURCE` to `col` leaves identifications already keyed to GBIF as they are: ordinary passes only key unkeyed ones. A restamp pass re-keys them to COL by name and kingdom, falling back to the genus or species the name spells out. A name COL can't match keeps its GBIF key, so it stays on its taxon pages, and the worker logs it as `No match to restamp with`. To run one, queue a resolve-taxa run that starts at the restamp phase (it continues on the queue in 10-minute pieces like any pass):
+
+```bash
+URL=$(gcloud run services describe observing-worker --project=$PROJECT --region=$REGION --format='value(status.url)')
+gcloud tasks create-http-task --queue=resolve-taxa --project=$PROJECT --location=$REGION \
+  --url=$URL/tasks/resolve-taxa --method=POST \
+  --header=Content-Type:application/json --body-content='{"phase":"restamp"}' \
+  --oidc-service-account-email=$INVOKER --oidc-token-audience=$URL
+```
+
+`cargo run -p observing-resolve-taxa -- --taxonomy-source col --restamp --dry-run` lists the names it would look up. Records keep their GBIF `taxonID`s, which live in their authors' repositories; under `col`, the appview shows a GBIF taxon as the COL taxon of the same name.
+
 To check on it, `gcloud tasks list --queue=<task> --project=$PROJECT --location=$REGION` shows runs waiting, and the worker's logs show `Resolution pass finished` with `updated_rows` after each pass, and `Cross-post run finished` after each cross-post run.
 
 ### Service status dashboard

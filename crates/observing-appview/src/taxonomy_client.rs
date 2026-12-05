@@ -280,13 +280,36 @@ impl TaxonomyClient {
     }
 
     /// Get taxon detail by id: `col:<id>` from the Catalogue of Life,
-    /// `gbif:NNN` or bare numeric from GBIF, whatever the configured source.
+    /// `gbif:NNN` or bare numeric from GBIF.
+    ///
+    /// With the Catalogue of Life configured, a GBIF id stands for the COL
+    /// taxon of the same name and kingdom, when COL has one: records and
+    /// links from before the switch then show what COL says, rather than
+    /// the Backbone's reading (in which Oniscidea, the woodlice, is a snail
+    /// genus). A GBIF taxon COL lacks is still shown as GBIF has it.
     pub async fn get_by_id(&self, id: &str) -> Result<Option<TaxonDetail>, TaxonomyClientError> {
         if id.starts_with("col:") {
             let detail = self.col.get_by_id(id).await?;
-            Ok(self.with_conservation_status(detail).await)
-        } else {
-            Ok(self.gbif.get_by_id(id).await?)
+            return Ok(self.with_conservation_status(detail).await);
+        }
+        let gbif = self.gbif.get_by_id(id).await?;
+        if self.source != TaxonomySource::Col {
+            return Ok(gbif);
+        }
+        let Some(gbif) = gbif else {
+            return Ok(None);
+        };
+        let col = self
+            .col
+            .get_by_exact_name(&gbif.scientific_name, gbif.kingdom.as_deref())
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(id, error = %e, "COL lookup for a GBIF taxon failed");
+                None
+            });
+        match col {
+            Some(col) => Ok(self.with_conservation_status(Some(col)).await),
+            None => Ok(Some(gbif)),
         }
     }
 
@@ -333,5 +356,36 @@ impl TaxonomyClient {
 impl Default for TaxonomyClient {
     fn default() -> Self {
         Self::new(TaxonomySource::default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Live GBIF, ChecklistBank and Wikidata; run with `--ignored`.
+    #[tokio::test]
+    #[ignore]
+    async fn under_col_a_gbif_id_shows_the_col_taxon_of_its_name() {
+        // The Backbone's Oniscidea, a snail genus.
+        let gbif = TaxonomyClient::new(TaxonomySource::Gbif)
+            .get_by_id("gbif:6104825")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(gbif.source, "gbif");
+
+        let col = TaxonomyClient::new(TaxonomySource::Col)
+            .get_by_id("gbif:6104825")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(col.source, "col");
+        assert_eq!(col.rank, "suborder");
+        assert_eq!(col.order.as_deref(), Some("Isopoda"));
+        assert_eq!(
+            col.taxon_id.as_deref(),
+            Some("https://www.catalogueoflife.org/data/taxon/7NFHZ")
+        );
     }
 }
