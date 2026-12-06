@@ -23,7 +23,11 @@ export type Queued = {
   photos: string[];
 };
 
-export type Sent = { sent: number; failed: number; waiting: number; offline: boolean; error: string };
+export type Sent = {
+  sent: number; failed: number; waiting: number; offline: boolean; error: string;
+  // What the appview made of each one sent, and the name it was sent with.
+  created: { uri: string; scientificName?: string | null }[];
+};
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -102,7 +106,7 @@ export function sendWaiting(
 ): Promise<Sent> {
   return inTurn(async () => {
     const items = await readQueue(storage);
-    const result: Sent = { sent: 0, failed: 0, waiting: 0, offline: false, error: '' };
+    const result: Sent = { sent: 0, failed: 0, waiting: 0, offline: false, error: '', created: [] };
     const kept: Queued[] = [];
     let stopped = false;
     for (const item of items) {
@@ -124,6 +128,8 @@ export function sendWaiting(
       if (response.ok) {
         await forget(storage, item);
         result.sent += 1;
+        const made = await response.json().then((b: { uri?: string }) => b.uri ?? '', () => '');
+        if (made) result.created.push({ uri: made, scientificName: item.body.scientificName });
       } else if (response.status === 401) {
         kept.push(item);
         result.error = 'Your session ended. Sign in again to upload.';
