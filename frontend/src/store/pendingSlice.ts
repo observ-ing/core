@@ -4,7 +4,7 @@ import type { RootState, AppDispatch } from "./index";
 import { fetchObservation, pollObservation } from "../services/api";
 import type { OccurrenceDetailResponse } from "../services/types";
 import { parseAtUri } from "../lib/utils";
-import { reconcileOccurrence } from "../lib/query/occurrenceCache";
+import { forgetTombstone, reconcileOccurrence } from "../lib/query/occurrenceCache";
 import { addToast } from "./uiSlice";
 
 const STORAGE_KEY = "observing-pending-submissions";
@@ -125,6 +125,8 @@ export const trackSubmission = createAsyncThunk<
   // freshly-resolved taxonomy and real blob URLs land without a feed refetch.
   const detail = await fetchObservation(uri);
   if (detail?.occurrence?.cid === cid) reconcileOccurrence(detail);
+  // Timed out: leave the row as it is, but let the next fetch show the server's.
+  else forgetTombstone(uri);
 
   if (quiet) return;
 
