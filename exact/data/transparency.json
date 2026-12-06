@@ -33,6 +33,17 @@
   ],
   "months": [
     {
+      "month": "2026-11",
+      "items": [
+        { "name": "Ingestion", "cost": 51.84 },
+        { "name": "Database", "cost": 51.47 },
+        { "name": "Website & API", "cost": 2.38 },
+        { "name": "Images & CI", "cost": 30.12 },
+        { "name": "Tax", "cost": 4.57 },
+        { "name": "Other", "cost": 0.22 }
+      ]
+    },
+    {
       "month": "2026-10",
       "items": [
         { "name": "Ingestion", "cost": 52.41 },
