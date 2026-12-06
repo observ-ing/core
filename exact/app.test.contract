@@ -876,6 +876,9 @@ test "a batch uploads one observation per placed photo"
   clock settle
   expect text "sent-note" == "1 observation uploaded."
   expect tree missing "pending"
+  // Listed with the name it was sent with, not "Unidentified": the appview
+  // indexes that identification after the observation itself (#1013).
+  expect text "home-title-new1" == "Notophthalmus viridescens"
   // Taken at 08:30 at UTC-7 (the photo's OffsetTimeOriginal says so), whatever
   // this device's zone: shown in the run's UTC.
   tap "home-new1"
