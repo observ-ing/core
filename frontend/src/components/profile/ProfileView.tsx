@@ -23,11 +23,11 @@ import { RelativeTime } from "../common/RelativeTime";
 import { UserCard } from "../common/UserCard";
 import { taxonNameFontStyle } from "../common/TaxonLink";
 import {
-  ObservationGridCard,
   observationGridCardContentSx,
   observationGridCardTimeSx,
   observationGridCardTitleSx,
 } from "../common/ObservationGridCard";
+import { ExploreGridCard } from "../feed/ExploreGridCard";
 import { ObservationGridCardSkeleton } from "../common/ObservationGridCardSkeleton";
 import { EmptyState } from "../common/EmptyState";
 import { LoadMoreButton } from "../common/LoadMoreButton";
@@ -183,7 +183,7 @@ export function ProfileView() {
       {activeTab === "observations" && (
         <Box sx={observationGridSx()}>
           {occurrences.map((occ) => (
-            <ObservationGridCard key={occ.uri} observation={occ} />
+            <ExploreGridCard key={occ.uri} observation={occ} />
           ))}
 
           {isLoading && occurrences.length === 0 && (
