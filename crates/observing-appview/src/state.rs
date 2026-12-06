@@ -203,3 +203,39 @@ pub fn create_oauth_client(pool: PgPool, public_url: Option<&str>, port: u16) ->
         })
     }
 }
+
+#[cfg(test)]
+impl AppState {
+    /// State for tests that drive the whole router: the database is `pool`,
+    /// and nothing optional is configured (no species-id, iNaturalist, Cloud
+    /// Tasks or admin DIDs), so nothing reaches another service. The media
+    /// cache points at a directory that is never created.
+    pub fn for_tests(pool: PgPool) -> Self {
+        let cache_dir = std::env::temp_dir().join("observing-appview-test-media");
+        Self {
+            oauth_client: Arc::new(create_oauth_client(pool.clone(), None, 3000)),
+            pool,
+            resolver: Arc::new(IdentityResolver::new()),
+            taxonomy: Arc::new(TaxonomyClient::new(Default::default())),
+            species_id: None,
+            species_id_live: None,
+            service_status: None,
+            media: Arc::new(MediaCache::new(file_blob_cache::BlobCache::new(
+                cache_dir,
+                1024 * 1024,
+                60,
+            ))),
+            heic: Arc::new(HeicConverter::from_env()),
+            pds_upload_limits: crate::routes::upload_limit::new_pds_upload_limits(),
+            public_url: None,
+            app_redirect_uris: Vec::new(),
+            hidden_dids: Vec::new(),
+            admin_dids: Vec::new(),
+            ingester_url: None,
+            inat: None,
+            tasks: Arc::new(observing_tasks::Tasks::off()),
+            ingester_pool: None,
+            taxonomy_source: Default::default(),
+        }
+    }
+}
