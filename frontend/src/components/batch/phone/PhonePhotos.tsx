@@ -104,7 +104,7 @@ function DropTarget({
         borderRadius: cardRadius,
         bgcolor: active ? color : "background.paper",
         color: active ? "common.white" : danger ? "error.main" : "text.primary",
-        fontSize: 14,
+        typography: "body2",
         fontWeight: 600,
         opacity: disabled ? 0.4 : 1,
       }}
