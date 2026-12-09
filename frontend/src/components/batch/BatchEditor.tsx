@@ -403,7 +403,7 @@ export function BatchEditor({
       component="aside"
       variant="outlined"
       aria-label="Edit selected observations"
-      sx={{ p: 2.5, borderRadius: 2 }}
+      sx={{ p: 2.5 }}
     >
       {selected.length === 0 ? (
         <Stack spacing={1.25}>
