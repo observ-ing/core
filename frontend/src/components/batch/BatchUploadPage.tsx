@@ -759,7 +759,8 @@ export function BatchUploadPage() {
             display: "flex",
             flexWrap: "wrap",
             alignItems: "center",
-            gap: "12px 20px",
+            rowGap: 1.5,
+            columnGap: 2.5,
             mb: 2,
           }}
         >
