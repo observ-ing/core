@@ -21,6 +21,7 @@ import {
   tallRowMinHeight,
   touchTargetLarge,
   panelRadius,
+  thumbnailFrameSx,
 } from "../../common/layoutSx";
 import { shouldItalicizeTaxonName } from "../../common/TaxonLink";
 import {
@@ -245,7 +246,7 @@ export function PhoneEditor({
           </Box>
           <Box sx={{ width: 96, display: "flex", flexDirection: "column", gap: 1 }}>
             {first.photos[1] && (
-              <Box sx={{ flex: 1, minHeight: 0, borderRadius: 1, overflow: "hidden" }}>
+              <Box sx={{ flex: 1, minHeight: 0, ...thumbnailFrameSx }}>
                 <Box component="img" src={first.photos[1].previewUrl} alt="" sx={coverImageSx} />
               </Box>
             )}
@@ -270,8 +271,7 @@ export function PhoneEditor({
                 width: 84,
                 height: 84,
                 flexShrink: 0,
-                borderRadius: 1,
-                overflow: "hidden",
+                ...thumbnailFrameSx,
               }}
             >
               <Box component="img" src={o.photos[0]?.previewUrl} alt="" sx={coverImageSx} />
