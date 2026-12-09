@@ -314,6 +314,26 @@ function parts(uri: string) {
   return { did, rkey };
 }
 
+// The appview indexes a new observation from the firehose, and the name it was
+// submitted with as an identification record of its own, written after it: the
+// observation can be there a while before the name is, and reads as
+// unidentified till then (#1013). Wait (a little) for both, so what opens or
+// refreshes next shows the name.
+async function untilIndexed(created: { uri: string; scientificName?: string | null }[], store: Store) {
+  const has = async ({ uri, scientificName }: (typeof created)[number]) => {
+    const d = await get<OccurrenceDetailResponse>(`/api/occurrences/${encodeURIComponent(uri)}`, store).catch(() => null);
+    if (!d) return false;
+    const { did } = parts(uri);
+    return !scientificName || d.identifications.some((i) => i.did === did && i.scientific_name === scientificName);
+  };
+  let left = created;
+  for (let i = 0; i < 20 && left.length > 0; i++) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 500));
+    const done = await Promise.all(left.map(has));
+    left = left.filter((_, n) => !done[n]);
+  }
+}
+
 // A taxon's route is /taxon/:kingdom/:name; the appview's id is "Kingdom/Name", or "Kingdom" for a kingdom.
 function taxonRoute(id: string, kingdom?: string | null, scientificName?: string) {
   const slash = id.indexOf('/');
@@ -948,13 +968,8 @@ const sources: Sources = {
     }
     const created = (await response.json()) as { uri: string };
     pages.clear();
-    // The appview indexes the new record from the firehose: wait (a little) until
-    // it answers for it, so the observation opens showing it, not "not found".
-    const path = `/api/occurrences/${encodeURIComponent(created.uri)}`;
-    for (let i = 0; i < 20; i++) {
-      if (await get(path, store).then(() => true, () => false)) break;
-      await new Promise((r) => setTimeout(r, 500));
-    }
+    // So the observation opens showing it and its name, not "not found" or unidentified.
+    await untilIndexed([{ uri: created.uri, scientificName: request.scientificName }], store);
     return { ok: true, error: '', ...parts(created.uri) };
   },
 
@@ -1052,8 +1067,14 @@ const sources: Sources = {
       body: JSON.stringify(body),
       exactTimeout: 120000,
     }), toBase64);
-    if (result.sent > 0) pages.clear();
-    return result;
+    // The sent ones have left the queue already, so a relaunch can't send them
+    // twice; this only holds back the refresh until they show with their names.
+    const { created, ...counts } = result;
+    if (created.length > 0) {
+      await untilIndexed(created, store);
+      pages.clear();
+    }
+    return counts;
   },
   retryQueued: async ([id], _store, storage) => {
     await retry(storage, id);

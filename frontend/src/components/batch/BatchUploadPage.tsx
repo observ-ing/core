@@ -405,7 +405,8 @@ export function BatchUploadPage() {
               scientificName: input.scientificName,
               kingdom: input.kingdom,
               rank: formTaxonRank(observation.taxon),
-              imageUrls: observation.photos.map((p) => p.previewUrl),
+              // Not the previews: leaving this page revokes those blob URLs.
+              imageUrls: images.map((img) => `data:${img.mimeType};base64,${img.data}`),
               license,
               occurrenceRemarks: input.occurrenceRemarks,
               createdAt: new Date().toISOString(),

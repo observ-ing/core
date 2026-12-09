@@ -154,6 +154,43 @@ export function makeTombstoneOccurrence(input: TombstoneInput): Occurrence {
   };
 }
 
+// Tombstones still awaiting `reconcileOccurrence`, so a list fetched while they
+// are pending keeps them (`withPendingTombstones`). Without this, opening the
+// profile right after a submit fetches the server's row, which can predate the
+// submitter's identification record and so read as "Unknown" (#1013).
+const pendingTombstones = new Map<string, { occ: Occurrence; authorDid: string }>();
+
+/** Stop overlaying the tombstone for `uri`: it was reconciled or gave up on. */
+export function forgetTombstone(uri: string): void {
+  pendingTombstones.delete(uri);
+}
+
+/** Forget every pending tombstone, as the query cache is cleared (logout). */
+export function clearPendingTombstones(): void {
+  pendingTombstones.clear();
+}
+
+/**
+ * The first page of a freshly fetched occurrence list, with each pending
+ * tombstone standing in for the server's row of the same uri. A tombstone the
+ * server doesn't have yet goes on top of the lists `prependOccurrence` puts it
+ * in: the home/explore feed (no `profileDid`) and the author's own profile.
+ * Later pages pass through untouched.
+ */
+export function withPendingTombstones<P extends OccurrencePage>(page: P, profileDid?: string): P {
+  if (pendingTombstones.size === 0) return page;
+  const occurrences = page.occurrences.map((o) => pendingTombstones.get(o.uri)?.occ ?? o);
+  const present = new Set(occurrences.map((o) => o.uri));
+  const missing = [...pendingTombstones.values()]
+    .filter(
+      ({ occ, authorDid }) =>
+        (profileDid === undefined || authorDid === profileDid) && !present.has(occ.uri),
+    )
+    .map(({ occ }) => occ)
+    .reverse();
+  return { ...page, occurrences: [...missing, ...occurrences] };
+}
+
 /**
  * Insert a tombstone at the top of the caches the author is most likely looking
  * at right after submitting: the home/explore feed and their own profile feed.
@@ -163,6 +200,7 @@ export function makeTombstoneOccurrence(input: TombstoneInput): Occurrence {
  * is simply left alone (it fetches fresh when next opened).
  */
 export function prependOccurrence(occ: Occurrence, authorDid: string): void {
+  pendingTombstones.set(occ.uri, { occ, authorDid });
   queryClient.setQueriesData<InfiniteData<OccurrencePage>>(
     {
       predicate: (query) => {
@@ -194,6 +232,7 @@ export function prependOccurrence(occ: Occurrence, authorDid: string): void {
  */
 export function reconcileOccurrence(detail: OccurrenceDetailResponse): void {
   const { occurrence } = detail;
+  forgetTombstone(occurrence.uri);
   queryClient.setQueriesData<InfiniteData<OccurrencePage>>(
     {
       predicate: (query) => OCCURRENCE_LIST_TAGS.some((tag) => tag === query.queryKey[0]),

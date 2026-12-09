@@ -56,9 +56,11 @@ vi.mock("../services/api", async (importOriginal) => ({
 import { makeStore, type AppStore } from "./index";
 import { trackSubmission, resumePendingSubmissions } from "./pendingSlice";
 import {
+  clearPendingTombstones,
   invalidateOccurrenceLists,
   makeTombstoneOccurrence,
   prependOccurrence,
+  withPendingTombstones,
 } from "../lib/query/occurrenceCache";
 import { queryClient } from "../lib/query/queryClient";
 import { qk } from "../lib/query/keys";
@@ -132,7 +134,9 @@ function mountListCaches() {
   for (const queryKey of LIST_KEYS) {
     const observer = new InfiniteQueryObserver<OccurrencePage>(queryClient, {
       queryKey,
-      queryFn: () => serverPage(),
+      // As `useFeed` / `useProfileFeed` fetch their first page.
+      queryFn: () =>
+        withPendingTombstones(serverPage(), queryKey === PROFILE_KEY ? AUTHOR.did : undefined),
       initialPageParam: undefined,
       getNextPageParam: () => undefined,
       staleTime: Infinity,
@@ -388,6 +392,7 @@ class Reload implements Cmd {
   async run(m: Model, r: Real) {
     unmountListCaches();
     queryClient.clear();
+    clearPendingTombstones();
     // The previous page's polls die with it; `resumePendingSubmissions` arms new
     // ones. Without this the old resolvers linger and `PollTimesOut` can't tell
     // a re-armed poll from a leaked one.
@@ -428,12 +433,14 @@ beforeEach(() => {
   vi.spyOn(Date, "now").mockImplementation(() => now);
   localStorage.clear();
   queryClient.clear();
+  clearPendingTombstones();
 });
 
 afterEach(() => {
   unmountListCaches();
   vi.restoreAllMocks();
   queryClient.clear();
+  clearPendingTombstones();
   localStorage.clear();
 });
 
@@ -458,6 +465,7 @@ describe("submission lifecycle (model-based)", () => {
         now = Date.UTC(2026, 0, 1);
         localStorage.clear();
         queryClient.clear();
+        clearPendingTombstones();
 
         await fc.asyncModelRun(() => {
           const model: Model = { submitted: new Map(), everSeen: new Set() };
@@ -528,8 +536,9 @@ describe("session guarantees", () => {
   });
 
   // Monotonic reads. Deleting any *other* observation refetches the feed from a
-  // server that doesn't have this record yet, so the row vanishes mid-read.
-  it.fails("never removes a row the author has already seen", async () => {
+  // server that doesn't have this record yet; the pending tombstone stays on
+  // top of the refetched page (`withPendingTombstones`).
+  it("never removes a row the author has already seen", async () => {
     await scenario(new Submit(0), new RefetchLists());
     expect(rowsIn(FEED_KEY).map((r) => r.uri)).toContain(uriOf(0));
   });

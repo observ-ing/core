@@ -118,19 +118,30 @@ function isPortrait(base64: string) {
   }
   return false;
 }
+// As the appview's ingester does, a made observation is indexed before the
+// identification its name was sent as (#1013): here its first two reads find
+// it unidentified. Counted in reads, not time, as the tests' clock is their own.
+const reads = new Map<string, number>();
+const ID_AFTER_READS = 2;
 // A made observation, answered the way the appview answers a recorded one.
 function createdDetail(uri: string, r: CreateBody) {
+  const named = !!r.scientificName && (reads.get(uri) ?? 0) > ID_AFTER_READS;
   return {
     occurrence: {
-      uri, cid: 'bafyfixture', observer: PERSON, identificationCount: 0,
-      effectiveTaxonomy: r.scientificName ? { scientificName: r.scientificName, rank: r.taxonRank, kingdom: r.kingdom } : undefined,
+      uri, cid: 'bafyfixture', observer: PERSON, identificationCount: named ? 1 : 0,
+      effectiveTaxonomy: named ? { scientificName: r.scientificName, rank: r.taxonRank, kingdom: r.kingdom } : undefined,
       eventDate: r.eventDate, location: { latitude: r.latitude, longitude: r.longitude, uncertaintyMeters: r.coordinateUncertaintyInMeters },
       occurrenceRemarks: r.occurrenceRemarks, organismQuantity: r.organismQuantity, organismQuantityType: r.organismQuantityType,
       images: (r.images ?? []).map((_, i) => ({ url: `/media/blob/${PERSON.did}/bafynew${i}`, license: r.license })),
       externalRecords: r.externalRecords ?? [], createdAt: new Date().toISOString(), likeCount: 0,
-      qualityIssues: r.scientificName ? [] : ['NO_CONSENSUS_ID'],
+      qualityIssues: named ? [] : ['NO_CONSENSUS_ID'],
     },
-    identifications: [], comments: [],
+    identifications: named
+      ? [{ identifier: PERSON, uri: `${uri}-id`, cid: 'bafyfixture', did: PERSON.did, subject_uri: uri, subject_cid: 'bafyfixture',
+        scientific_name: r.scientificName, taxon_rank: r.taxonRank, kingdom: r.kingdom,
+        date_identified: new Date().toISOString() }]
+      : [],
+    comments: [],
   };
 }
 const OTHER = { did: 'did:plc:fixtureother', handle: 'another.test', displayName: 'Another Naturalist' };
@@ -248,7 +259,10 @@ const fixtures: Record<string, (req: Request & { params: Record<string, string> 
   '/api/occurrences/*': (req) => {
     const uri = decodeURIComponent(new URL(req.url).pathname.slice('/api/occurrences/'.length));
     const made = createdOnes.get(uri);
-    if (made && req.method === 'GET') return Response.json(createdDetail(uri, made), { headers: CORS });
+    if (made && req.method === 'GET') {
+      reads.set(uri, (reads.get(uri) ?? 0) + 1);
+      return Response.json(createdDetail(uri, made), { headers: CORS });
+    }
     if (req.method === 'DELETE') {
       if (!signedIn(req)) return unauthorized();
       if (!uri.endsWith(`/${OWN}`)) return Response.json({ error: 'You can only delete your own observations' }, { status: 403, headers: CORS });

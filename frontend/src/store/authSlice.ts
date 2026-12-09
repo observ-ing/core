@@ -2,6 +2,7 @@ import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import type { User } from "../services/types";
 import * as api from "../services/api";
 import { clearQueryCache } from "../lib/query/queryClient";
+import { clearPendingTombstones } from "../lib/query/occurrenceCache";
 
 // Auth holds only the session (the viewer gate). User preferences are server
 // state and live in the TanStack Query cache (lib/query `useUserPreferences` /
@@ -25,6 +26,7 @@ export const logout = createAsyncThunk("auth/logout", async () => {
   // Drop all cached per-user server state so the next viewer on this device
   // can't see the previous one's likes/feeds/notifications/preferences.
   clearQueryCache();
+  clearPendingTombstones();
 });
 
 const authSlice = createSlice({

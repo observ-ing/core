@@ -4,6 +4,7 @@
 import { useInfiniteQuery, useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useAppSelector } from "../../store";
 import { qk } from "./keys";
+import { withPendingTombstones } from "./occurrenceCache";
 import { MAX_FILE_SIZE } from "../imageSelection";
 import {
   fetchHomeFeed,
@@ -52,10 +53,12 @@ export function useFeed(tab: FeedTab) {
 
   return useInfiniteQuery({
     queryKey: qk.feed(tab, filters, isAuthenticated),
-    queryFn: ({ pageParam }: { pageParam: Cursor }) =>
-      tab === "home" && isAuthenticated
+    queryFn: async ({ pageParam }: { pageParam: Cursor }) => {
+      const page = await (tab === "home" && isAuthenticated
         ? fetchHomeFeed(pageParam)
-        : fetchExploreFeed(pageParam, filters),
+        : fetchExploreFeed(pageParam, filters));
+      return pageParam === initialCursor ? withPendingTombstones(page) : page;
+    },
     initialPageParam: initialCursor,
     getNextPageParam: nextCursor,
     enabled: authResolved,
@@ -72,7 +75,12 @@ export function useFeed(tab: FeedTab) {
 export function useProfileFeed(did: string, type: "observations" | "identifications") {
   return useInfiniteQuery({
     queryKey: qk.profileFeed(did, type),
-    queryFn: ({ pageParam }: { pageParam: Cursor }) => fetchProfileFeed(did, pageParam, type),
+    queryFn: async ({ pageParam }: { pageParam: Cursor }) => {
+      const page = await fetchProfileFeed(did, pageParam, type);
+      return pageParam === initialCursor && type === "observations"
+        ? withPendingTombstones(page, did)
+        : page;
+    },
     initialPageParam: initialCursor,
     getNextPageParam: nextCursor,
     enabled: !!did,
