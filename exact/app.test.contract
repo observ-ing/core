@@ -708,7 +708,7 @@ test "a photo's EXIF fills in when and where, the model suggests, and it saves"
   expect text "detail-remarks" == "Under a log by the creek."
   expect tree has "detail-photo"
   expect tree has "delete-observation"
-  scroll "identifications"
+  scroll "detail-photo"
   clock settle
 
 test "without a photo, a place on the map is enough to save"
@@ -888,7 +888,7 @@ test "a batch uploads one observation per placed photo"
   clock settle
   expect text "detail-title" == "Notophthalmus viridescens"
   expect text "detail-date" == "May 4, 2026 at 3:30 PM"
-  scroll "identifications"
+  scroll "detail-photo"
   clock settle
 
 test "a batch photo's species, date and notes are set in the New Observation form"
@@ -939,7 +939,7 @@ test "a batch photo's species, date and notes are set in the New Observation for
   expect text "detail-title" == "Notophthalmus viridescens"
   expect text "detail-date" == "May 4, 2026 at 9:15 AM"
   expect text "detail-remarks" == "Crossing the trail after rain."
-  scroll "identifications"
+  scroll "detail-photo"
   clock settle
 
 test "a batch photo no species is confident about offers the broader rank"
