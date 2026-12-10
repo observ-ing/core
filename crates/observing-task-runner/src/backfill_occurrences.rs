@@ -17,8 +17,9 @@
 //! the bounded-concurrency drive loop.
 //!
 //! Safe to re-run: each pass writes what the live record says (a field the
-//! author has since removed becomes NULL, as it should), and
-//! `associated_media` is preserved when media resolution comes back empty.
+//! author has since removed becomes NULL, as it should). This task doesn't
+//! resolve media refs, so `associated_media` is kept for records that have
+//! media and cleared for records that have none.
 //! Records that have been deleted from their PDS, or whose PDS is
 //! unreachable, are skipped rather than failing the run.
 

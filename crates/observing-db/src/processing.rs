@@ -5,7 +5,7 @@
 //! the ingester (asynchronous firehose path).
 
 use crate::types::{
-    BlobEntry, CreateLikeParams, ExternalRecordEntry, UpsertCommentParams,
+    BlobEntry, CreateLikeParams, ExternalRecordEntry, OccurrenceMedia, UpsertCommentParams,
     UpsertIdentificationParams, UpsertInteractionParams, UpsertOccurrenceParams,
     UpsertRemarkParams,
 };
@@ -286,6 +286,22 @@ pub fn occurrence_from_json(
         })
         .unwrap_or_default();
 
+    // Legacy inline `blobs` (image embeds) are stored as-is. `media` strong
+    // refs need their media records fetched, which is the ingester's job:
+    // until it does, they're `Unresolved`, so a caller that doesn't resolve
+    // (backfill, replay) keeps the photos already stored. A record with
+    // neither has no media, and an edit that removed every photo must clear
+    // the stored ones (#1083).
+    let legacy_blobs = record_json.get("blobs").filter(|v| {
+        // Borrow-deserialize to validate shape without cloning the Value.
+        Vec::<BlobEntry>::deserialize(*v).is_ok_and(|blobs| !blobs.is_empty())
+    });
+    let associated_media = match legacy_blobs {
+        Some(v) => OccurrenceMedia::Entries(v.clone()),
+        None if !associated_media_refs.is_empty() => OccurrenceMedia::Unresolved,
+        None => OccurrenceMedia::None,
+    };
+
     // Cross-platform references to the same occurrence (iNaturalist, another
     // AT Protocol lexicon, ...). Stored as JSONB in the record's own shape;
     // the appview hands them to the client as-is for display and does not
@@ -329,18 +345,7 @@ pub fn occurrence_from_json(
                 .organism_quantity_type
                 .as_ref()
                 .map(|t| t.as_str().to_string()),
-            // Try legacy "blobs" field first (inline image embeds), then skip
-            // "media" (strong refs that require media record resolution).
-            // The appview write path provides blob entries directly via parsed.params.
-            associated_media: record_json.get("blobs").and_then(|v| {
-                // Borrow-deserialize to validate shape without cloning the Value.
-                let blobs = Vec::<BlobEntry>::deserialize(v).ok()?;
-                if blobs.is_empty() {
-                    None
-                } else {
-                    Some(v.clone())
-                }
-            }),
+            associated_media,
             external_records,
             // Forward references to remark records. Stored as-is: the remark
             // may not have been ingested yet (the appview writes it first, but
@@ -1182,10 +1187,11 @@ mod tests {
              ingester can resolve them; without this, ingester-only writes lose \
              every photo on new observations"
         );
-        assert!(
-            parsed.params.associated_media.is_none(),
+        assert_eq!(
+            parsed.params.associated_media,
+            OccurrenceMedia::Unresolved,
             "synchronous parser should not populate associated_media from strong \
-             refs — that is the ingester's async job"
+             refs — that is the ingester's async job — but must not clear it either"
         );
     }
 
@@ -1392,6 +1398,56 @@ mod tests {
                 cid: "bafyreiabc123".into(),
             }],
             "legacy associatedMedia strong refs must still resolve after the rename"
+        );
+    }
+
+    fn parse_media(extra: serde_json::Value) -> OccurrenceMedia {
+        let mut record = serde_json::json!({
+            "$type": "bio.lexicons.temp.v0-1.occurrence",
+            "decimalLatitude": "37.7749",
+            "decimalLongitude": "-122.4194",
+            "eventDate": "2024-06-15",
+        });
+        record
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        occurrence_from_json(
+            &record,
+            "at://did:plc:author/bio.lexicons.temp.v0-1.occurrence/xyz".to_string(),
+            "bafyreioccurrence".to_string(),
+            "did:plc:author".to_string(),
+            Utc::now(),
+        )
+        .expect("record should parse")
+        .params
+        .associated_media
+    }
+
+    /// #1083: an edit that removes every photo writes a record with no
+    /// `media`. That has to clear the stored photos, so it must parse as
+    /// `None` rather than `Unresolved` (which keeps them).
+    #[test]
+    fn test_occurrence_from_json_without_media_clears_media() {
+        assert_eq!(parse_media(serde_json::json!({})), OccurrenceMedia::None);
+        assert_eq!(
+            parse_media(serde_json::json!({ "media": [] })),
+            OccurrenceMedia::None
+        );
+        assert_eq!(
+            parse_media(serde_json::json!({ "blobs": [] })),
+            OccurrenceMedia::None
+        );
+    }
+
+    #[test]
+    fn test_occurrence_from_json_stores_legacy_inline_blobs() {
+        let blobs = serde_json::json!([{
+            "image": { "$type": "blob", "ref": { "$link": "bafyblob" }, "mimeType": "image/jpeg", "size": 1 }
+        }]);
+        assert_eq!(
+            parse_media(serde_json::json!({ "blobs": blobs.clone() })),
+            OccurrenceMedia::Entries(blobs)
         );
     }
 

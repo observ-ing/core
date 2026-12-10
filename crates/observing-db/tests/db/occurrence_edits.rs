@@ -5,7 +5,7 @@ use crate::common;
 
 use chrono::Utc;
 use observing_db::occurrences;
-use observing_db::types::UpsertOccurrenceParams;
+use observing_db::types::{OccurrenceMedia, UpsertOccurrenceParams};
 use serde_json::{json, Value};
 
 const URI: &str = "at://did:plc:alice/bio.lexicons.temp.v0-1.occurrence/r0";
@@ -13,7 +13,7 @@ const URI: &str = "at://did:plc:alice/bio.lexicons.temp.v0-1.occurrence/r0";
 fn occurrence(
     quantity: Option<&str>,
     external_records: Option<Value>,
-    associated_media: Option<Value>,
+    associated_media: OccurrenceMedia,
 ) -> UpsertOccurrenceParams {
     UpsertOccurrenceParams {
         uri: URI.into(),
@@ -47,10 +47,13 @@ async fn edit_clears_removed_quantity_and_external_records() {
     };
     let inat =
         json!([{ "uri": "https://www.inaturalist.org/observations/1", "service": "inaturalist" }]);
-    occurrences::upsert(&db.pool, &occurrence(Some("10-100"), Some(inat), None))
-        .await
-        .unwrap();
-    occurrences::upsert(&db.pool, &occurrence(None, None, None))
+    occurrences::upsert(
+        &db.pool,
+        &occurrence(Some("10-100"), Some(inat), OccurrenceMedia::None),
+    )
+    .await
+    .unwrap();
+    occurrences::upsert(&db.pool, &occurrence(None, None, OccurrenceMedia::None))
         .await
         .unwrap();
 
@@ -74,19 +77,72 @@ async fn edit_without_resolved_media_keeps_existing_media() {
         return;
     };
     let media = json!([{ "image": { "ref": { "$link": "bafyblob" } } }]);
-    occurrences::upsert(&db.pool, &occurrence(None, None, Some(media.clone())))
-        .await
-        .unwrap();
-    occurrences::upsert(&db.pool, &occurrence(None, None, None))
+    occurrences::upsert(
+        &db.pool,
+        &occurrence(None, None, OccurrenceMedia::Entries(media.clone())),
+    )
+    .await
+    .unwrap();
+    occurrences::upsert(
+        &db.pool,
+        &occurrence(None, None, OccurrenceMedia::Unresolved),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(stored_media(&db.pool).await, Some(media));
+    db.drop().await;
+}
+
+#[tokio::test]
+async fn edit_removing_every_photo_clears_media() {
+    // #1083: a record with no media is not an unresolved one.
+    let Some(db) = common::scratch().await else {
+        return;
+    };
+    let media = json!([{ "image": { "ref": { "$link": "bafyblob" } } }]);
+    occurrences::upsert(
+        &db.pool,
+        &occurrence(None, None, OccurrenceMedia::Entries(media)),
+    )
+    .await
+    .unwrap();
+    occurrences::upsert(&db.pool, &occurrence(None, None, OccurrenceMedia::None))
         .await
         .unwrap();
 
-    let kept: Option<Value> =
-        sqlx::query_scalar("SELECT associated_media FROM occurrences WHERE uri = $1")
-            .bind(URI)
-            .fetch_one(&db.pool)
-            .await
-            .unwrap();
-    assert_eq!(kept, Some(media));
+    assert_eq!(stored_media(&db.pool).await, None);
     db.drop().await;
+}
+
+#[tokio::test]
+async fn edit_replacing_photos_stores_the_new_ones() {
+    let Some(db) = common::scratch().await else {
+        return;
+    };
+    let old = json!([{ "image": { "ref": { "$link": "bafyold" } } }]);
+    let new = json!([{ "image": { "ref": { "$link": "bafynew" } } }]);
+    occurrences::upsert(
+        &db.pool,
+        &occurrence(None, None, OccurrenceMedia::Entries(old)),
+    )
+    .await
+    .unwrap();
+    occurrences::upsert(
+        &db.pool,
+        &occurrence(None, None, OccurrenceMedia::Entries(new.clone())),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(stored_media(&db.pool).await, Some(new));
+    db.drop().await;
+}
+
+async fn stored_media(pool: &sqlx::PgPool) -> Option<Value> {
+    sqlx::query_scalar("SELECT associated_media FROM occurrences WHERE uri = $1")
+        .bind(URI)
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }

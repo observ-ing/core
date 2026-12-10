@@ -9,7 +9,8 @@ use chrono::{DateTime, Duration, TimeZone, Utc};
 use observing_db::taxa::{self, TaxonRow};
 use observing_db::taxon_key::TaxonKey;
 use observing_db::types::{
-    ExploreFeedOptions, OccurrenceRow, UpsertIdentificationParams, UpsertOccurrenceParams,
+    ExploreFeedOptions, OccurrenceMedia, OccurrenceRow, UpsertIdentificationParams,
+    UpsertOccurrenceParams,
 };
 use observing_db::{feeds, identifications, occurrences};
 
@@ -33,7 +34,7 @@ fn occurrence(did: &str, n: i64) -> UpsertOccurrenceParams {
         coordinate_uncertainty_meters: None,
         organism_quantity: None,
         organism_quantity_type: None,
-        associated_media: None,
+        associated_media: OccurrenceMedia::None,
         external_records: None,
         occurrence_remarks_uri: None,
         event_remarks_uri: None,
@@ -53,7 +54,8 @@ fn on_day(mut params: UpsertOccurrenceParams, day: DateTime<Utc>) -> UpsertOccur
 }
 
 fn with_media(mut params: UpsertOccurrenceParams) -> UpsertOccurrenceParams {
-    params.associated_media = Some(serde_json::json!([{ "image": "bafyblob" }]));
+    params.associated_media =
+        OccurrenceMedia::Entries(serde_json::json!([{ "image": "bafyblob" }]));
     params
 }
 

@@ -8,7 +8,8 @@ mod common;
 
 use chrono::{TimeZone, Utc};
 use observing_db::types::{
-    CreateLikeParams, UpsertCommentParams, UpsertIdentificationParams, UpsertOccurrenceParams,
+    CreateLikeParams, OccurrenceMedia, UpsertCommentParams, UpsertIdentificationParams,
+    UpsertOccurrenceParams,
 };
 use observing_db::{comments, identifications, likes, notifications, occurrences};
 
@@ -29,7 +30,7 @@ fn occurrence() -> UpsertOccurrenceParams {
         coordinate_uncertainty_meters: None,
         organism_quantity: None,
         organism_quantity_type: None,
-        associated_media: None,
+        associated_media: OccurrenceMedia::None,
         external_records: None,
         occurrence_remarks_uri: None,
         event_remarks_uri: None,

@@ -1,4 +1,4 @@
-use crate::types::{OccurrenceRow, UpsertOccurrenceParams};
+use crate::types::{OccurrenceMedia, OccurrenceRow, UpsertOccurrenceParams};
 
 /// Standard SELECT columns for OccurrenceRow in QueryBuilder (runtime) queries.
 /// Does not include the SELECT keyword or FROM clause.
@@ -29,10 +29,11 @@ macro_rules! occurrence_columns {
 /// On conflict the record's fields replace the stored ones outright, so an
 /// edit that removes `organismQuantity`, `externalRecords` or a `*RemarksID`
 /// clears them.
-/// The COALESCEd columns are the exceptions: `associated_media` because a
-/// transient PDS failure during media resolution yields NULL rather than "no
-/// media", and `recorded_by`/`taxon_*`, which no current write path sets, so
-/// NULL there never means "cleared".
+/// The exceptions: `associated_media` is kept when the record's media is
+/// [`OccurrenceMedia::Unresolved`](crate::types::OccurrenceMedia::Unresolved)
+/// (a transient PDS failure during resolution) but cleared when the record has
+/// none; `recorded_by`/`taxon_*` are COALESCEd because no current write path
+/// sets them, so NULL there never means "cleared".
 pub async fn upsert(
     executor: impl sqlx::PgExecutor<'_>,
     p: &UpsertOccurrenceParams,
@@ -66,7 +67,7 @@ pub async fn upsert(
             event_date_raw = $17,
             location = ST_SetSRID(ST_MakePoint($6, $7), 4326)::geography,
             coordinate_uncertainty_meters = $8,
-            associated_media = COALESCE($9, occurrences.associated_media),
+            associated_media = CASE WHEN $22 THEN occurrences.associated_media ELSE $9 END,
             recorded_by = COALESCE($10, occurrences.recorded_by),
             taxon_id = COALESCE($11, occurrences.taxon_id),
             taxon_rank = COALESCE($12, occurrences.taxon_rank),
@@ -89,7 +90,7 @@ pub async fn upsert(
         p.longitude as _,
         p.latitude as _,
         p.coordinate_uncertainty_meters as _,
-        p.associated_media as _,
+        p.associated_media.entries() as _,
         p.recorded_by as _,
         p.taxon_id as _,
         p.taxon_rank as _,
@@ -102,6 +103,7 @@ pub async fn upsert(
         p.external_records as _,
         p.occurrence_remarks_uri as _,
         p.event_remarks_uri as _,
+        matches!(p.associated_media, OccurrenceMedia::Unresolved),
     )
     .execute(executor)
     .await?;

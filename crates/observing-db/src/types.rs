@@ -348,7 +348,7 @@ pub struct UpsertOccurrenceParams {
     /// Darwin Core dwc:organismQuantityType — open vocabulary
     /// ("individuals", "percent-cover", ...).
     pub organism_quantity_type: Option<String>,
-    pub associated_media: Option<serde_json::Value>,
+    pub associated_media: OccurrenceMedia,
     /// The record's `externalRecords` array serialized verbatim (see
     /// [`ExternalRecordEntry`]). None when the record carries no entries.
     pub external_records: Option<serde_json::Value>,
@@ -364,14 +364,31 @@ pub struct UpsertOccurrenceParams {
     pub created_at: DateTime<Utc>,
 }
 
-impl UpsertOccurrenceParams {
-    /// Set `associated_media` from typed blob entries.
-    pub fn set_blobs(&mut self, blobs: Vec<BlobEntry>) {
-        self.associated_media = if blobs.is_empty() {
-            None
-        } else {
-            serde_json::to_value(blobs).ok()
-        };
+/// What an occurrence upsert writes to `associated_media`.
+///
+/// "The record has no media" and "the record's media couldn't be resolved"
+/// both leave nothing to store, but must not be conflated: the first clears
+/// the column (an edit that removes every photo, #1083), the second keeps it
+/// (a transient PDS failure must not wipe photos already resolved).
+#[derive(Debug, Clone, PartialEq)]
+pub enum OccurrenceMedia {
+    /// The record carries no media; the column is cleared.
+    None,
+    /// Blob entries (a JSON array of [`BlobEntry`]) to store.
+    Entries(serde_json::Value),
+    /// The record references media that hasn't been resolved — the ingester
+    /// couldn't fetch any of it, or the caller doesn't resolve refs at all.
+    /// An existing row keeps its stored value; a new row stores NULL.
+    Unresolved,
+}
+
+impl OccurrenceMedia {
+    /// The value bound for the column: NULL unless there are entries.
+    pub fn entries(&self) -> Option<&serde_json::Value> {
+        match self {
+            OccurrenceMedia::Entries(v) => Some(v),
+            OccurrenceMedia::None | OccurrenceMedia::Unresolved => None,
+        }
     }
 }
 
