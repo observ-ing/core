@@ -22,4 +22,8 @@ export type UpdatePreferencesRequest = {
    * Whether that default applies only to observations with photos.
    */
   crosspostInaturalistRequirePhotos?: boolean | null;
+  /**
+   * Whether taxon names show the scientific name first.
+   */
+  scientificNameFirst?: boolean | null;
 };

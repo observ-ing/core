@@ -132,18 +132,19 @@ test.describe("Taxon Explorer - Classification tree", () => {
 
     // Wait for the detail panel to render, which signals TaxonExplorer has
     // processed the initial fetchTaxon response and kicked off sibling fetches.
-    await expect(page.getByRole("heading", { name: "Quercus agrifolia", level: 5 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Coast Live Oak", level: 5 })).toBeVisible();
 
     const tree = page.getByRole("tree");
     await expect(tree).toBeVisible();
 
     // Tree items are named "<scientificName> <rank>" (e.g. "Quercus genus"),
-    // or "<scientificName> <commonName> <rank>" when a common name is present.
+    // or "<commonName> <scientificName> <rank>" when a common name is present
+    // (common name first, the default order).
     // Anchoring on the rank suffix makes assertions unambiguous when a name
     // is a prefix of another (e.g. "Quercus" vs "Quercus agrifolia").
     const treeitem = (name: string, rank: string, commonName?: string) =>
       tree.getByRole("treeitem", {
-        name: commonName ? `${name} ${commonName} ${rank}` : `${name} ${rank}`,
+        name: commonName ? `${commonName} ${name} ${rank}` : `${name} ${rank}`,
         exact: true,
       });
 

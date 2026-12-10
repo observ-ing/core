@@ -7,7 +7,8 @@ import type { TaxonAncestor } from "../src/bindings/TaxonAncestor";
  * TaxonExplorer at /taxon/:kingdom/:name). Guards the page's structure so the
  * design regressions that previously slipped past CI are caught:
  *
- *  - the species name renders as an <h5> heading (this exact contract recently
+ *  - the taxon's leading name (its common name, unless the viewer prefers the
+ *    scientific one) renders as an <h5> heading (this exact contract recently
  *    regressed and broke CI, motivating the test),
  *  - the ancestor breadcrumb renders clickable links, and
  *  - the Media / Description collapsible sections toggle open/closed.
@@ -91,16 +92,29 @@ test.describe("Taxon detail page", () => {
     await mockTaxonDetailRoutes(page);
     await page.goto("/taxon/Plantae/Quercus-agrifolia");
     // Wait for the hero to render before asserting anything else.
-    await expect(page.getByRole("heading", { name: "Quercus agrifolia", level: 5 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Coast Live Oak", level: 5 })).toBeVisible();
   });
 
   test("renders the species name as an h5 heading", async ({ page }) => {
-    // The species name must be an <h5> — this contract regressed and broke CI.
+    // The leading name must be an <h5> — this contract regressed and broke CI.
+    // By default that's the common name.
+    const heading = page.getByRole("heading", { name: "Coast Live Oak", level: 5 });
+    await expect(heading).toBeVisible();
+    // The scientific name appears beneath it in the hero. Scope to the hero
+    // (the name's parent) so we don't match the same name shown for the
+    // selected node in the classification tree.
+    await expect(heading.locator("..").getByText("Quercus agrifolia")).toBeVisible();
+  });
+
+  test("leads with the scientific name once the viewer chooses that in Settings", async ({
+    page,
+  }) => {
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Scientific name first" }).click();
+    await page.goto("/taxon/Plantae/Quercus-agrifolia");
+
     const heading = page.getByRole("heading", { name: "Quercus agrifolia", level: 5 });
     await expect(heading).toBeVisible();
-    // Common name appears alongside it in the hero. Scope to the hero (the
-    // name's parent) so we don't match the same common name shown for the
-    // selected node in the classification tree.
     await expect(heading.locator("..").getByText("Coast Live Oak")).toBeVisible();
   });
 

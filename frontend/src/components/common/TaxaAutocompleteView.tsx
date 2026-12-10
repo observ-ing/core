@@ -3,7 +3,8 @@ import { Autocomplete, Box, Stack, Typography } from "@mui/material";
 import type { TaxaResult } from "../../services/types";
 import { ConservationStatus } from "./ConservationStatus";
 import { renderAutocompleteInput } from "./autocompleteInput";
-import { taxonNameFontStyle } from "./TaxonLink";
+import { taxonNamePartFontStyle } from "./TaxonLink";
+import { orderTaxonNames, useTaxonNameOrder } from "../../lib/taxonNames";
 import { buildTaxonUrl } from "../../lib/taxonSlug";
 import { ExternalLinkIconButton } from "./ExternalLinkIconButton";
 import { TaxonThumbnail } from "./TaxonThumbnail";
@@ -56,6 +57,7 @@ export function TaxaAutocompleteView({
   open,
   search,
 }: TaxaAutocompleteViewProps) {
+  const { scientificNameFirst } = useTaxonNameOrder();
   return (
     <Box>
       <Autocomplete
@@ -101,6 +103,11 @@ export function TaxaAutocompleteView({
         renderOption={(props, option) => {
           const { key, ...otherProps } = props;
           const taxonUrl = taxonUrlFor(option);
+          const { primary, secondary } = orderTaxonNames(
+            option.scientificName,
+            option.commonName,
+            scientificNameFirst,
+          );
           return (
             <Box
               component="li"
@@ -126,24 +133,25 @@ export function TaxaAutocompleteView({
                   <Typography
                     sx={{
                       fontWeight: 600,
-                      fontStyle: taxonNameFontStyle(option.scientificName, option.rank),
+                      fontStyle: taxonNamePartFontStyle(primary, option.rank),
                     }}
                   >
-                    {option.scientificName}
+                    {primary.text}
                   </Typography>
                   {option.conservationStatus && (
                     <ConservationStatus status={option.conservationStatus} size="small" />
                   )}
                 </Stack>
-                {option.commonName && (
+                {secondary && (
                   <Typography
                     variant="caption"
                     component="div"
                     sx={{
                       color: "text.disabled",
+                      fontStyle: taxonNamePartFontStyle(secondary, option.rank),
                     }}
                   >
-                    {option.commonName}
+                    {secondary.text}
                   </Typography>
                 )}
                 <MatchedSynonym

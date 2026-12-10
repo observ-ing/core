@@ -23,7 +23,8 @@ import { KingdomSelect } from "../../common/KingdomSelect";
 import { MatchedSynonym } from "../../common/MatchedSynonym";
 import { RankSelect } from "../../common/RankSelect";
 import { SearchAdornment, searchFieldSx } from "../../common/SearchField";
-import { taxonNameFontStyle } from "../../common/TaxonLink";
+import { taxonNamePartFontStyle } from "../../common/TaxonLink";
+import { orderTaxonNames, useTaxonNameOrder } from "../../../lib/taxonNames";
 import { TaxonThumbnail } from "../../common/TaxonThumbnail";
 import {
   coverImageSx,
@@ -48,6 +49,7 @@ export interface PhoneTaxonStepProps {
 }
 
 export function PhoneTaxonStep({ observations, onChoose, onBack }: PhoneTaxonStepProps) {
+  const { scientificNameFirst } = useTaxonNameOrder();
   const [query, setQuery] = useState("");
   const [suggesting, setSuggesting] = useState(false);
   // A name that isn't in the taxonomy, waiting for its kingdom.
@@ -130,52 +132,66 @@ export function PhoneTaxonStep({ observations, onChoose, onBack }: PhoneTaxonSte
           {suggestions.length > 0 && (
             <Paper variant="outlined" sx={{ borderRadius: panelRadius, overflow: "hidden" }}>
               <List disablePadding aria-label="Search results">
-                {suggestions.map((taxon) => (
-                  <ListItemButton
-                    key={taxon.id}
-                    divider
-                    onClick={() =>
-                      onChoose({
-                        name: taxon.scientificName,
-                        match: taxon,
-                        kingdom: taxon.kingdom ?? "",
-                        rank: "",
-                      })
-                    }
-                    sx={{ gap: 1.5, minHeight: tallRowMinHeight }}
-                  >
-                    <TaxonThumbnail src={taxon.photoUrl} size={44} emptyBgcolor="action.hover" />
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography
-                        noWrap
-                        sx={{
-                          fontWeight: 600,
-                          fontStyle: taxonNameFontStyle(taxon.scientificName, taxon.rank),
-                        }}
-                      >
-                        {taxon.scientificName}
-                      </Typography>
-                      {taxon.commonName && (
-                        <Typography variant="body2" noWrap sx={{ color: "text.secondary" }}>
-                          {taxon.commonName}
-                        </Typography>
-                      )}
-                      {/* As in TaxaAutocompleteView: say why a search for a synonym found this. */}
-                      <MatchedSynonym
-                        taxon={taxon}
-                        variant="body2"
-                        noWrap
-                        sx={{ color: "text.secondary" }}
-                      />
-                    </Box>
-                    <Typography
-                      variant="caption"
-                      sx={{ color: "text.secondary", textTransform: "capitalize" }}
+                {suggestions.map((taxon) => {
+                  const names = orderTaxonNames(
+                    taxon.scientificName,
+                    taxon.commonName,
+                    scientificNameFirst,
+                  );
+                  return (
+                    <ListItemButton
+                      key={taxon.id}
+                      divider
+                      onClick={() =>
+                        onChoose({
+                          name: taxon.scientificName,
+                          match: taxon,
+                          kingdom: taxon.kingdom ?? "",
+                          rank: "",
+                        })
+                      }
+                      sx={{ gap: 1.5, minHeight: tallRowMinHeight }}
                     >
-                      {taxon.rank.toLowerCase()}
-                    </Typography>
-                  </ListItemButton>
-                ))}
+                      <TaxonThumbnail src={taxon.photoUrl} size={44} emptyBgcolor="action.hover" />
+                      <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Typography
+                          noWrap
+                          sx={{
+                            fontWeight: 600,
+                            fontStyle: taxonNamePartFontStyle(names.primary, taxon.rank),
+                          }}
+                        >
+                          {names.primary.text}
+                        </Typography>
+                        {names.secondary && (
+                          <Typography
+                            variant="body2"
+                            noWrap
+                            sx={{
+                              color: "text.secondary",
+                              fontStyle: taxonNamePartFontStyle(names.secondary, taxon.rank),
+                            }}
+                          >
+                            {names.secondary.text}
+                          </Typography>
+                        )}
+                        {/* As in TaxaAutocompleteView: say why a search for a synonym found this. */}
+                        <MatchedSynonym
+                          taxon={taxon}
+                          variant="body2"
+                          noWrap
+                          sx={{ color: "text.secondary" }}
+                        />
+                      </Box>
+                      <Typography
+                        variant="caption"
+                        sx={{ color: "text.secondary", textTransform: "capitalize" }}
+                      >
+                        {taxon.rank.toLowerCase()}
+                      </Typography>
+                    </ListItemButton>
+                  );
+                })}
               </List>
             </Paper>
           )}

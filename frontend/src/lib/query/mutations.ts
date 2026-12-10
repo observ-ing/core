@@ -127,6 +127,10 @@ function mergePrefs(
       patch.crosspostInaturalistRequirePhotos !== undefined
         ? patch.crosspostInaturalistRequirePhotos
         : (current?.crosspostInaturalistRequirePhotos ?? null),
+    scientificNameFirst:
+      patch.scientificNameFirst !== undefined
+        ? patch.scientificNameFirst
+        : (current?.scientificNameFirst ?? null),
   };
 }
 

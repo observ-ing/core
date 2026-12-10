@@ -3,7 +3,8 @@ import type { TaxonDetail } from "../../services/types";
 import { ConservationStatus } from "../common/ConservationStatus";
 import { ExternalLinkChip } from "../common/ExternalLinkChip";
 import { ImageWithSkeleton } from "../common/ImageWithSkeleton";
-import { taxonNameFontStyle } from "../common/TaxonLink";
+import { taxonNamePartFontStyle } from "../common/TaxonLink";
+import { useOrderedTaxonNames } from "../../lib/taxonNames";
 import { TAXON_HERO_IMAGE_RADIUS, TAXON_HERO_IMAGE_SIZE } from "./taxonLayout";
 
 export interface TaxonHeroCardProps {
@@ -13,8 +14,8 @@ export interface TaxonHeroCardProps {
 }
 
 /**
- * The taxon hero block: an optional 240×240 image card alongside the scientific
- * name, common name, conservation/extinct chips, observation count, and
+ * The taxon hero block: an optional 240×240 image card alongside the taxon's
+ * names (in the viewer's order), conservation/extinct chips, observation count, and
  * Catalogue of Life/GBIF/Wikidata links. Rendered by the `TaxonDetailPanel` side panel.
  */
 export function TaxonHeroCard({ taxon, heroUrl }: TaxonHeroCardProps) {
@@ -22,6 +23,7 @@ export function TaxonHeroCard({ taxon, heroUrl }: TaxonHeroCardProps) {
   const wikidataUrl = taxon.wikidataUrl;
   // A Catalogue of Life taxon's taxonId is its catalogueoflife.org page.
   const colUrl = taxon.source === "col" ? taxon.taxonId : undefined;
+  const { primary, secondary } = useOrderedTaxonNames(taxon.scientificName, taxon.commonName);
 
   return (
     <Stack
@@ -49,33 +51,32 @@ export function TaxonHeroCard({ taxon, heroUrl }: TaxonHeroCardProps) {
         />
       )}
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        {/* Scientific Name */}
         <Typography
           variant="h5"
           sx={{
-            fontStyle: taxonNameFontStyle(taxon.scientificName, taxon.rank),
+            fontStyle: taxonNamePartFontStyle(primary, taxon.rank),
             color: "primary.main",
             fontSize: "1.875rem",
             lineHeight: 1.1,
             letterSpacing: "-0.01em",
           }}
         >
-          {taxon.scientificName}
+          {primary.text}
         </Typography>
 
-        {/* Common Name */}
-        {taxon.commonName && (
+        {secondary && (
           <Typography
             variant="h6"
             component="p"
             sx={{
               color: "text.secondary",
+              fontStyle: taxonNamePartFontStyle(secondary, taxon.rank),
               mt: 0.75,
               fontSize: "1.2rem",
               fontWeight: 500,
             }}
           >
-            {taxon.commonName}
+            {secondary.text}
           </Typography>
         )}
 

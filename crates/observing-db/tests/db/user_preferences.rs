@@ -112,3 +112,47 @@ async fn an_update_clears_a_preference_set_to_none() {
 
     db.drop().await;
 }
+
+#[tokio::test]
+async fn scientific_name_first_round_trips_and_survives_other_updates() {
+    let Some(db) = common::scratch().await else {
+        return;
+    };
+
+    let set = PreferencesUpdate {
+        scientific_name_first: Some(Some(true)),
+        ..Default::default()
+    };
+    user_preferences::upsert(&db.pool, ALICE, &set)
+        .await
+        .unwrap();
+    // A client that predates the preference saves only the basemap.
+    let basemap = PreferencesUpdate {
+        basemap: Some(Some("topo")),
+        ..Default::default()
+    };
+    user_preferences::upsert(&db.pool, ALICE, &basemap)
+        .await
+        .unwrap();
+    let row = user_preferences::get(&db.pool, ALICE)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.scientific_name_first, Some(true));
+
+    let clear = PreferencesUpdate {
+        scientific_name_first: Some(None),
+        ..Default::default()
+    };
+    user_preferences::upsert(&db.pool, ALICE, &clear)
+        .await
+        .unwrap();
+    let row = user_preferences::get(&db.pool, ALICE)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.scientific_name_first, None);
+    assert_eq!(row.basemap.as_deref(), Some("topo"));
+
+    db.drop().await;
+}

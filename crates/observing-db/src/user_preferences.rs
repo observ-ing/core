@@ -8,7 +8,7 @@ pub async fn get(
         UserPreferencesRow,
         r#"
         SELECT did, default_license, basemap, crosspost_inaturalist,
-               crosspost_inaturalist_require_photos, updated_at
+               crosspost_inaturalist_require_photos, scientific_name_first, updated_at
         FROM user_preferences
         WHERE did = $1
         "#,
@@ -26,6 +26,7 @@ pub struct PreferencesUpdate<'a> {
     pub basemap: Option<Option<&'a str>>,
     pub crosspost_inaturalist: Option<Option<bool>>,
     pub crosspost_inaturalist_require_photos: Option<Option<bool>>,
+    pub scientific_name_first: Option<Option<bool>>,
 }
 
 pub async fn upsert(
@@ -39,9 +40,9 @@ pub async fn upsert(
         r#"
         INSERT INTO user_preferences (
             did, default_license, basemap, crosspost_inaturalist,
-            crosspost_inaturalist_require_photos
+            crosspost_inaturalist_require_photos, scientific_name_first
         )
-        VALUES ($1, $2, $4, $6, $8)
+        VALUES ($1, $2, $4, $6, $8, $10)
         ON CONFLICT (did) DO UPDATE SET
             default_license = CASE WHEN $3 THEN EXCLUDED.default_license
                 ELSE user_preferences.default_license END,
@@ -52,6 +53,8 @@ pub async fn upsert(
             crosspost_inaturalist_require_photos = CASE WHEN $9
                 THEN EXCLUDED.crosspost_inaturalist_require_photos
                 ELSE user_preferences.crosspost_inaturalist_require_photos END,
+            scientific_name_first = CASE WHEN $11 THEN EXCLUDED.scientific_name_first
+                ELSE user_preferences.scientific_name_first END,
             updated_at = NOW()
         "#,
         did,
@@ -63,6 +66,8 @@ pub async fn upsert(
         update.crosspost_inaturalist.is_some(),
         update.crosspost_inaturalist_require_photos.flatten(),
         update.crosspost_inaturalist_require_photos.is_some(),
+        update.scientific_name_first.flatten(),
+        update.scientific_name_first.is_some(),
     )
     .execute(executor)
     .await?;

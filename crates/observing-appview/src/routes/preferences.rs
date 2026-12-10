@@ -26,6 +26,10 @@ pub struct UserPreferencesResponse {
     /// means the user never chose, which clients treat as on.
     #[ts(type = "boolean | null")]
     pub crosspost_inaturalist_require_photos: Option<bool>,
+    /// Whether taxon names show the scientific name first. Null means the
+    /// user never chose, which clients treat as false: common name first.
+    #[ts(type = "boolean | null")]
+    pub scientific_name_first: Option<bool>,
 }
 
 /// Preferences to change. Omit a field to leave it as it is, or pass `null` to
@@ -55,6 +59,11 @@ pub struct UpdatePreferencesRequest {
     #[ts(as = "Option<Option<bool>>", optional)]
     #[schema(value_type = Option<bool>)]
     pub crosspost_inaturalist_require_photos: Option<Option<bool>>,
+    /// Whether taxon names show the scientific name first.
+    #[serde(default, with = "present")]
+    #[ts(as = "Option<Option<bool>>", optional)]
+    #[schema(value_type = Option<bool>)]
+    pub scientific_name_first: Option<Option<bool>>,
 }
 
 /// A field that is present, even as `null`, is `Some`: `Some(None)` for
@@ -94,6 +103,7 @@ pub async fn get_preferences(
         crosspost_inaturalist_require_photos: row
             .as_ref()
             .and_then(|r| r.crosspost_inaturalist_require_photos),
+        scientific_name_first: row.as_ref().and_then(|r| r.scientific_name_first),
     }))
 }
 
@@ -131,6 +141,7 @@ pub async fn update_preferences(
         basemap: body.basemap.as_ref().map(Option::as_deref),
         crosspost_inaturalist: body.crosspost_inaturalist,
         crosspost_inaturalist_require_photos: body.crosspost_inaturalist_require_photos,
+        scientific_name_first: body.scientific_name_first,
     };
     observing_db::user_preferences::upsert(&state.pool, &user.did, &update).await?;
 
@@ -149,5 +160,6 @@ mod tests {
         assert_eq!(body.default_license, Some(None));
         assert_eq!(body.crosspost_inaturalist, None);
         assert_eq!(body.crosspost_inaturalist_require_photos, None);
+        assert_eq!(body.scientific_name_first, None);
     }
 }

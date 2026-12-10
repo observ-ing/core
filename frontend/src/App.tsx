@@ -23,6 +23,7 @@ import { CenteredSpinner } from "./components/common/CenteredSpinner";
 import { OfflineBanner } from "./components/common/OfflineBanner";
 import { UpdatePrompt } from "./components/common/UpdatePrompt";
 import { QueryProvider } from "./lib/query/QueryProvider";
+import { TaxonNameOrderProvider } from "./lib/taxonNames";
 import "./styles/global.css";
 
 // Lazy: route pages load on navigation. Their chunks are precached by the
@@ -194,7 +195,9 @@ function ThemedApp() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <RouterProvider router={router} />
+      <TaxonNameOrderProvider>
+        <RouterProvider router={router} />
+      </TaxonNameOrderProvider>
     </ThemeProvider>
   );
 }
