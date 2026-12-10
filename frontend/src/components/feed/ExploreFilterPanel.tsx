@@ -9,6 +9,8 @@ import { sectionIconSx } from "../common/Section";
 import { CountChip } from "../common/CountChip";
 import { KingdomSelect } from "../common/KingdomSelect";
 import { TaxonThumbnail } from "../common/TaxonThumbnail";
+import { taxonNamePartFontStyle } from "../common/TaxonLink";
+import { orderTaxonNames, useTaxonNameOrder } from "../../lib/taxonNames";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
 import { useAppDispatch, useAppSelector } from "../../store";
@@ -20,6 +22,7 @@ import { QUALITY_CRITERIA, type QualityCriterion } from "../../lib/qualityCriter
 export function ExploreFilterPanel() {
   const dispatch = useAppDispatch();
   const filters = useAppSelector((state) => state.feed.filters);
+  const { scientificNameFirst } = useTaxonNameOrder();
 
   // Local state for form fields
   const [taxonQuery, setTaxonQuery] = useState(filters.taxon || "");
@@ -109,6 +112,11 @@ export function ExploreFilterPanel() {
         )}
         renderOption={(props, option) => {
           const { key, ...otherProps } = props;
+          const names = orderTaxonNames(
+            option.scientificName,
+            option.commonName,
+            scientificNameFirst,
+          );
           return (
             <Box
               component="li"
@@ -122,18 +130,20 @@ export function ExploreFilterPanel() {
                   variant="body2"
                   sx={{
                     fontWeight: 500,
+                    fontStyle: taxonNamePartFontStyle(names.primary, option.rank),
                   }}
                 >
-                  {option.scientificName}
+                  {names.primary.text}
                 </Typography>
-                {option.commonName && (
+                {names.secondary && (
                   <Typography
                     variant="caption"
                     sx={{
                       color: "text.secondary",
+                      fontStyle: taxonNamePartFontStyle(names.secondary, option.rank),
                     }}
                   >
-                    {option.commonName}
+                    {names.secondary.text}
                   </Typography>
                 )}
               </Box>

@@ -33,7 +33,7 @@ import { LikeButton } from "../common/LikeButton";
 import { IdentificationPanel } from "../identification/IdentificationPanel";
 import { IdentificationHistory } from "../identification/IdentificationHistory";
 import { CommentSection } from "../comment/CommentSection";
-import { TaxonLink } from "../common/TaxonLink";
+import { TaxonLink, shouldItalicizeTaxonName, taxonNamePartFontStyle } from "../common/TaxonLink";
 import { ObservationDetailSkeleton } from "./ObservationDetailSkeleton";
 import {
   OBSERVATION_CONTENT_SX,
@@ -58,6 +58,7 @@ import { FullPageStatus } from "../common/FullPageStatus";
 import { fullPageStatusSecondaryActionSx } from "../common/layoutSx";
 import { formatEventDate, buildOccurrenceAtUri, getErrorMessage } from "../../lib/utils";
 import { getLicenseLabel } from "../../lib/licenses";
+import { orderTaxonNames, useTaxonNameOrder } from "../../lib/taxonNames";
 
 // Lazy so maplibre-gl is split into its own chunk, loaded only when an
 // observation actually has a location to map.
@@ -74,6 +75,7 @@ export function ObservationDetail() {
   const dispatch = useAppDispatch();
   const toast = useToast();
   const user = useAppSelector((state) => state.auth.user);
+  const { scientificNameFirst } = useTaxonNameOrder();
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -148,6 +150,12 @@ export function ObservationDetail() {
   const taxonomy = observation.effectiveTaxonomy;
 
   const species = observation.communityId || taxonomy?.scientificName || undefined;
+  const names = species
+    ? {
+        scientificName: species,
+        ...orderTaxonNames(species, taxonomy?.vernacularName, scientificNameFirst),
+      }
+    : undefined;
 
   const activeImage = observation.images[activeImageIndex];
 
@@ -193,9 +201,14 @@ export function ObservationDetail() {
             control — so what / who / when read as a single block. A divider
             keeps the taxa title visually distinct from the attribution row. */}
         <Box sx={OBSERVATION_SPECIES_HEADER_SX}>
-          {species ? (
+          {names ? (
             <TaxonLink
-              name={species}
+              name={names.scientificName}
+              label={names.primary.text}
+              italic={
+                names.primary.scientific &&
+                shouldItalicizeTaxonName(names.scientificName, taxonomy?.rank)
+              }
               kingdom={taxonomy?.kingdom}
               rank={taxonomy?.rank}
               taxonId={taxonomy?.taxonId}
@@ -205,14 +218,15 @@ export function ObservationDetail() {
               Unidentified
             </Typography>
           )}
-          {taxonomy?.vernacularName && (
+          {names?.secondary && (
             <Typography
               variant="body1"
               sx={{
                 color: "text.secondary",
+                fontStyle: taxonNamePartFontStyle(names.secondary, taxonomy?.rank),
               }}
             >
-              {taxonomy.vernacularName}
+              {names.secondary.text}
             </Typography>
           )}
         </Box>

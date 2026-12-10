@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Chip, Typography } from "@mui/material";
 import { buildTaxonUrl } from "../../lib/taxonSlug";
+import type { TaxonNamePart } from "../../lib/taxonNames";
 
 const ITALICIZED_RANKS = new Set(["species", "genus", "subspecies", "variety"]);
 
@@ -29,9 +30,16 @@ export function taxonNameFontStyle(
   return name && shouldItalicizeTaxonName(name, rank) ? "italic" : "normal";
 }
 
+/** `taxonNameFontStyle` for one of a taxon's names: a common name is upright. */
+export function taxonNamePartFontStyle(part: TaxonNamePart, rank?: string): "italic" | "normal" {
+  return part.scientific ? taxonNameFontStyle(part.text, rank) : "normal";
+}
+
 export interface TaxonLinkProps {
-  /** The taxon name to display */
+  /** The taxon's scientific name: the link to its page, and the text shown unless `label` is given */
   name: string;
+  /** Text to show instead of `name`, such as the taxon's common name */
+  label?: string | undefined;
   /** Kingdom for building the taxon URL (e.g., "Plantae", "Animalia") */
   kingdom?: string | undefined;
   /** Taxonomic rank (e.g., "species", "genus", "family") */
@@ -52,6 +60,7 @@ export interface TaxonLinkProps {
  */
 export function TaxonLink({
   name,
+  label = name,
   kingdom,
   rank,
   taxonId,
@@ -76,7 +85,7 @@ export function TaxonLink({
     if (variant === "chip") {
       return (
         <Chip
-          label={name}
+          label={label}
           size="small"
           variant="outlined"
           sx={{ fontStyle: shouldItalicize ? "italic" : "normal" }}
@@ -84,7 +93,7 @@ export function TaxonLink({
       );
     }
     return (
-      <Typography sx={{ fontStyle: shouldItalicize ? "italic" : "normal" }}>{name}</Typography>
+      <Typography sx={{ fontStyle: shouldItalicize ? "italic" : "normal" }}>{label}</Typography>
     );
   }
 
@@ -93,7 +102,7 @@ export function TaxonLink({
       <Chip
         component={Link}
         to={taxonUrl}
-        label={name}
+        label={label}
         size="small"
         variant="outlined"
         onClick={handleClick}
@@ -124,7 +133,7 @@ export function TaxonLink({
         },
       }}
     >
-      {name}
+      {label}
     </Typography>
   );
 }

@@ -6,6 +6,7 @@ import { useAppDispatch, useAppSelector } from "../../store";
 import { setThemeMode, type ThemeMode } from "../../store/uiSlice";
 import { useUserPreferences } from "../../lib/query/hooks";
 import { useUpdatePreferences } from "../../lib/query/mutations";
+import { useTaxonNameOrder } from "../../lib/taxonNames";
 import { PageContainer } from "../common/PageContainer";
 import { pageTitleSx } from "../common/layoutSx";
 import { LicenseSelect } from "../common/LicenseSelect";
@@ -23,6 +24,7 @@ export function SettingsPage() {
   const { data: prefs } = useUserPreferences();
   const defaultLicense = prefs?.defaultLicense ?? null;
   const updatePrefs = useUpdatePreferences();
+  const { scientificNameFirst, setScientificNameFirst } = useTaxonNameOrder();
 
   const handleThemeChange = (_: React.MouseEvent<HTMLElement>, value: ThemeMode | null) => {
     if (value) dispatch(setThemeMode(value));
@@ -83,6 +85,31 @@ export function SettingsPage() {
             <SettingsBrightness fontSize="small" />
             System
           </ToggleButton>
+        </ToggleButtonGroup>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Taxon names"
+        description="Choose which name comes first wherever a taxon's common and scientific names are shown together. Taxa without a common name always show the scientific name."
+        sx={{ mb: 3 }}
+      >
+        <ToggleButtonGroup
+          value={scientificNameFirst ? "scientific" : "common"}
+          exclusive
+          onChange={(_, value: string | null) => {
+            if (value) setScientificNameFirst(value === "scientific");
+          }}
+          aria-label="Taxon name order"
+          sx={{
+            "& .MuiToggleButton-root": {
+              px: 3,
+              py: 1,
+              fontWeight: 500,
+            },
+          }}
+        >
+          <ToggleButton value="common">Common name first</ToggleButton>
+          <ToggleButton value="scientific">Scientific name first</ToggleButton>
         </ToggleButtonGroup>
       </SettingsSection>
 

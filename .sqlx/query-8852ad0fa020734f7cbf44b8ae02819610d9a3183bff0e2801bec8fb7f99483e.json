@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT did, default_license, basemap, crosspost_inaturalist,\n               crosspost_inaturalist_require_photos, updated_at\n        FROM user_preferences\n        WHERE did = $1\n        ",
+  "query": "\n        SELECT did, default_license, basemap, crosspost_inaturalist,\n               crosspost_inaturalist_require_photos, scientific_name_first, updated_at\n        FROM user_preferences\n        WHERE did = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,17 @@
       },
       {
         "ordinal": 5,
+        "name": "scientific_name_first",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "user_preferences",
+            "name": "scientific_name_first"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -81,8 +92,9 @@
       true,
       true,
       true,
+      true,
       false
     ]
   },
-  "hash": "22bac704851ebb2bd15d7274aaef069561fee12ab346adb1bb59312f3ced7c19"
+  "hash": "8852ad0fa020734f7cbf44b8ae02819610d9a3183bff0e2801bec8fb7f99483e"
 }

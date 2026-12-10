@@ -4,7 +4,8 @@ import { SimpleTreeView } from "@mui/x-tree-view/SimpleTreeView";
 import { TreeItem } from "@mui/x-tree-view/TreeItem";
 import type { TaxonTreeItem } from "./TaxonExplorer";
 import { TaxonSearchBox } from "./TaxonSearchBox";
-import { taxonNameFontStyle } from "../common/TaxonLink";
+import { taxonNamePartFontStyle } from "../common/TaxonLink";
+import { orderTaxonNames, useTaxonNameOrder } from "../../lib/taxonNames";
 import { GradientSwatch } from "../common/GradientSwatch";
 import { cardRadius, coverImageSx, finePrintFontSize } from "../common/layoutSx";
 
@@ -27,10 +28,12 @@ function renderTreeItems(
   selectedId: string,
   loadingNodeId: string | null,
   thumbnails: Map<string, string>,
+  scientificNameFirst: boolean,
 ) {
   return items.map((item) => {
     const thumb = thumbnails.get(String(item.label));
     const isSelected = item.id === selectedId;
+    const names = orderTaxonNames(String(item.label), item.commonName, scientificNameFirst);
     return (
       <TreeItem
         key={item.id}
@@ -61,26 +64,27 @@ function renderTreeItems(
                 variant="body2"
                 component="span"
                 noWrap
-                title={String(item.label)}
+                title={names.primary.text}
                 sx={{
-                  fontStyle: taxonNameFontStyle(String(item.label), item.rank),
+                  fontStyle: taxonNamePartFontStyle(names.primary, item.rank),
                   fontWeight: item.id === selectedId ? 700 : 400,
                 }}
               >
-                {item.label}
+                {names.primary.text}
               </Typography>
-              {item.commonName && (
+              {names.secondary && (
                 <Typography
                   variant="caption"
                   component="span"
                   noWrap
-                  title={item.commonName}
+                  title={names.secondary.text}
                   sx={{
                     color: "text.secondary",
+                    fontStyle: taxonNamePartFontStyle(names.secondary, item.rank),
                     lineHeight: 1.2,
                   }}
                 >
-                  {item.commonName}
+                  {names.secondary.text}
                 </Typography>
               )}
             </Box>
@@ -108,7 +112,14 @@ function renderTreeItems(
           </Box>
         }
       >
-        {item.children && renderTreeItems(item.children, selectedId, loadingNodeId, thumbnails)}
+        {item.children &&
+          renderTreeItems(
+            item.children,
+            selectedId,
+            loadingNodeId,
+            thumbnails,
+            scientificNameFirst,
+          )}
       </TreeItem>
     );
   });
@@ -126,6 +137,7 @@ export function TaxonTreePanel({
   onItemExpansionToggle,
   onSearchNavigate,
 }: TaxonTreePanelProps) {
+  const { scientificNameFirst } = useTaxonNameOrder();
   return (
     <Box
       sx={{
@@ -172,7 +184,7 @@ export function TaxonTreePanel({
             },
           })}
         >
-          {renderTreeItems(items, selectedItems, loadingNodeId, thumbnails)}
+          {renderTreeItems(items, selectedItems, loadingNodeId, thumbnails, scientificNameFirst)}
         </SimpleTreeView>
       </Box>
     </Box>

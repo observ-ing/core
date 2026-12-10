@@ -36,6 +36,7 @@ export const SignedIn: Story = {
             basemap: null,
             crosspostInaturalist: null,
             crosspostInaturalistRequirePhotos: null,
+            scientificNameFirst: null,
           } satisfies UserPreferencesResponse),
         ),
       ],
@@ -49,6 +50,7 @@ const preferencesHandler = http.get("/api/user/preferences", () =>
     basemap: null,
     crosspostInaturalist: null,
     crosspostInaturalistRequirePhotos: null,
+    scientificNameFirst: null,
   } satisfies UserPreferencesResponse),
 );
 
@@ -101,6 +103,7 @@ export const SignedInWithDefaultLicense: Story = {
             basemap: null,
             crosspostInaturalist: null,
             crosspostInaturalistRequirePhotos: null,
+            scientificNameFirst: null,
           } satisfies UserPreferencesResponse),
         ),
       ],

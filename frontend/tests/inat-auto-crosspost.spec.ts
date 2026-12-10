@@ -14,6 +14,7 @@ const UNSET: UserPreferencesResponse = {
   basemap: null,
   crosspostInaturalist: null,
   crosspostInaturalistRequirePhotos: null,
+  scientificNameFirst: null,
 };
 const AUTO_POST: UserPreferencesResponse = { ...UNSET, crosspostInaturalist: true };
 

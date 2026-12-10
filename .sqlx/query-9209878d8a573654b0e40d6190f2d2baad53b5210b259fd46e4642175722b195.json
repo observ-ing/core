@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO user_preferences (\n            did, default_license, basemap, crosspost_inaturalist,\n            crosspost_inaturalist_require_photos, scientific_name_first\n        )\n        VALUES ($1, $2, $4, $6, $8, $10)\n        ON CONFLICT (did) DO UPDATE SET\n            default_license = CASE WHEN $3 THEN EXCLUDED.default_license\n                ELSE user_preferences.default_license END,\n            basemap = CASE WHEN $5 THEN EXCLUDED.basemap\n                ELSE user_preferences.basemap END,\n            crosspost_inaturalist = CASE WHEN $7 THEN EXCLUDED.crosspost_inaturalist\n                ELSE user_preferences.crosspost_inaturalist END,\n            crosspost_inaturalist_require_photos = CASE WHEN $9\n                THEN EXCLUDED.crosspost_inaturalist_require_photos\n                ELSE user_preferences.crosspost_inaturalist_require_photos END,\n            scientific_name_first = CASE WHEN $11 THEN EXCLUDED.scientific_name_first\n                ELSE user_preferences.scientific_name_first END,\n            updated_at = NOW()\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9209878d8a573654b0e40d6190f2d2baad53b5210b259fd46e4642175722b195"
+}

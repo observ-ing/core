@@ -17,6 +17,7 @@ import { SpeciesIdProgress } from "./SpeciesIdProgress";
 import { useAppDispatch } from "../../store";
 import { openUploadModal, setPendingUploadFiles, addToast } from "../../store/uiSlice";
 import { InRangeIndicator } from "../common/InRangeIndicator";
+import { orderTaxonNames, useTaxonNameOrder } from "../../lib/taxonNames";
 import { CloseIconButton } from "../common/CloseIconButton";
 import { cornerPinSx, heroIconSx } from "../common/layoutSx";
 
@@ -157,6 +158,8 @@ export function LiveIdView() {
   const sorted = [...suggestions].sort((a, b) => b.confidence - a.confidence);
   const top = sorted[0];
   const rest = sorted.slice(1);
+  const { scientificNameFirst } = useTaxonNameOrder();
+  const topNames = top && orderTaxonNames(top.scientificName, top.commonName, scientificNameFirst);
 
   // Location gate — the camera never starts until we have coordinates.
   if (locationState !== "granted") {
@@ -278,22 +281,40 @@ export function LiveIdView() {
                 spacing={1}
                 sx={{ alignItems: "baseline", justifyContent: "center", flexWrap: "wrap" }}
               >
-                <Typography sx={{ fontStyle: "italic", fontWeight: 600 }}>
-                  {top.scientificName}
+                <Typography
+                  sx={{
+                    fontStyle: topNames?.primary.scientific ? "italic" : "normal",
+                    fontWeight: 600,
+                  }}
+                >
+                  {topNames?.primary.text}
                 </Typography>
                 {top.inRange === true && <InRangeIndicator size={16} color="success.light" />}
                 <Typography variant="body2" sx={{ opacity: 0.8 }}>
                   {Math.round(top.confidence * 100)}%
                 </Typography>
               </Stack>
-              {top.commonName && (
-                <Typography variant="body2" sx={{ opacity: 0.85 }}>
-                  {top.commonName}
+              {topNames?.secondary && (
+                <Typography
+                  variant="body2"
+                  sx={{
+                    opacity: 0.85,
+                    fontStyle: topNames.secondary.scientific ? "italic" : "normal",
+                  }}
+                >
+                  {topNames.secondary.text}
                 </Typography>
               )}
               {rest.length > 0 && (
                 <Typography variant="caption" sx={{ opacity: 0.6 }}>
-                  also: {rest.map((s) => s.commonName ?? s.scientificName).join(", ")}
+                  also:{" "}
+                  {rest
+                    .map(
+                      (s) =>
+                        orderTaxonNames(s.scientificName, s.commonName, scientificNameFirst).primary
+                          .text,
+                    )
+                    .join(", ")}
                 </Typography>
               )}
             </>

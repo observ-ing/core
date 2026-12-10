@@ -16,6 +16,7 @@ const UNSET: UserPreferencesResponse = {
   basemap: null,
   crosspostInaturalist: null,
   crosspostInaturalistRequirePhotos: null,
+  scientificNameFirst: null,
 };
 
 const account = (body: InatAccountResponse, prefs: UserPreferencesResponse = UNSET) => ({

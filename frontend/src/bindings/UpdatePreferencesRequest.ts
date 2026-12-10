@@ -5,21 +5,24 @@
  * clear it. Fields a client doesn't know about are then never touched, so an
  * older client can't clear a preference it predates.
  */
-export type UpdatePreferencesRequest = {
-  /**
-   * The user's default license for new observations.
-   */
-  defaultLicense?: string | null;
-  /**
-   * Map basemap id ("outdoor" | "topo" | "streets" | "satellite").
-   */
-  basemap?: string | null;
-  /**
-   * Whether new observations are posted to iNaturalist by default.
-   */
-  crosspostInaturalist?: boolean | null;
-  /**
-   * Whether that default applies only to observations with photos.
-   */
-  crosspostInaturalistRequirePhotos?: boolean | null;
-};
+export type UpdatePreferencesRequest = { 
+/**
+ * The user's default license for new observations.
+ */
+defaultLicense?: string | null, 
+/**
+ * Map basemap id ("outdoor" | "topo" | "streets" | "satellite").
+ */
+basemap?: string | null, 
+/**
+ * Whether new observations are posted to iNaturalist by default.
+ */
+crosspostInaturalist?: boolean | null, 
+/**
+ * Whether that default applies only to observations with photos.
+ */
+crosspostInaturalistRequirePhotos?: boolean | null, 
+/**
+ * Whether taxon names show the scientific name first.
+ */
+scientificNameFirst?: boolean | null, };

@@ -3,6 +3,7 @@ import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
 import type { IdentifyFallback, SpeciesSuggestion } from "../../services/api";
 import type { TaxaResult } from "../../services/types";
 import { buildTaxonUrl } from "../../lib/taxonSlug";
+import { useOrderedTaxonNames, useTaxonNameOrder } from "../../lib/taxonNames";
 import { ExternalLinkIconButton } from "../common/ExternalLinkIconButton";
 import { InRangeIndicator } from "../common/InRangeIndicator";
 import { TaxonThumbnail } from "../common/TaxonThumbnail";
@@ -297,6 +298,8 @@ function AncestorCard({ ancestor, onSelect }: { ancestor: AncestorMatch; onSelec
   );
   const photoUrl = ancestor.match?.photoUrl;
   const percent = Math.round(ancestor.confidence * 100);
+  const { scientificNameFirst } = useTaxonNameOrder();
+  const commonFirst = !scientificNameFirst && !!ancestor.commonName;
   return (
     <ButtonBase
       onClick={onSelect}
@@ -322,11 +325,11 @@ function AncestorCard({ ancestor, onSelect }: { ancestor: AncestorMatch; onSelec
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Stack direction="row" spacing={0.75} sx={{ alignItems: "baseline", flexWrap: "wrap" }}>
           <Typography sx={{ fontWeight: 600 }}>
-            <AncestorName ancestor={ancestor} />
+            {commonFirst ? ancestor.commonName : <AncestorName ancestor={ancestor} />}
           </Typography>
           {ancestor.commonName && (
             <Typography variant="caption" sx={{ color: "text.secondary" }}>
-              {ancestor.commonName}
+              {commonFirst ? <AncestorName ancestor={ancestor} /> : ancestor.commonName}
             </Typography>
           )}
         </Stack>
@@ -382,6 +385,7 @@ function SpeciesCard({
   onSelect: () => void;
 }) {
   const thumbnailSize = primary ? 48 : 40;
+  const names = useOrderedTaxonNames(suggestion.scientificName, suggestion.commonName);
   const url = buildTaxonUrl(
     suggestion.scientificName,
     suggestion.kingdom,
@@ -408,12 +412,23 @@ function SpeciesCard({
       />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Stack direction="row" spacing={0.75} sx={{ alignItems: "baseline", flexWrap: "wrap" }}>
-          <Typography sx={{ fontStyle: "italic", fontWeight: primary ? 600 : 500 }}>
-            {suggestion.scientificName}
+          <Typography
+            sx={{
+              fontStyle: names.primary.scientific ? "italic" : "normal",
+              fontWeight: primary ? 600 : 500,
+            }}
+          >
+            {names.primary.text}
           </Typography>
-          {suggestion.commonName && (
-            <Typography variant="caption" sx={{ color: "text.secondary" }}>
-              {suggestion.commonName}
+          {names.secondary && (
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                fontStyle: names.secondary.scientific ? "italic" : "normal",
+              }}
+            >
+              {names.secondary.text}
             </Typography>
           )}
           {suggestion.inRange === true && <InRangeIndicator />}

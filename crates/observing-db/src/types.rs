@@ -272,6 +272,7 @@ pub struct UserPreferencesRow {
     pub basemap: Option<String>,
     pub crosspost_inaturalist: Option<bool>,
     pub crosspost_inaturalist_require_photos: Option<bool>,
+    pub scientific_name_first: Option<bool>,
     pub updated_at: DateTime<Utc>,
 }
 

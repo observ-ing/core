@@ -13,4 +13,9 @@ export type UserPreferencesResponse = {
    * means the user never chose, which clients treat as on.
    */
   crosspostInaturalistRequirePhotos: boolean | null;
+  /**
+   * Whether taxon names show the scientific name first. Null means the
+   * user never chose, which clients treat as false: common name first.
+   */
+  scientificNameFirst: boolean | null;
 };
