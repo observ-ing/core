@@ -708,8 +708,10 @@ test "a photo's EXIF fills in when and where, the model suggests, and it saves"
   expect text "detail-remarks" == "Under a log by the creek."
   expect tree has "detail-photo"
   expect tree has "delete-observation"
-  scroll "detail-photo"
+  // Leave the detail after checking it: its identification link is clipped by the phone's tab bar here.
+  tap "tab-account"
   clock settle
+  expect text "account-name" == "Test Naturalist"
 
 test "without a photo, a place on the map is enough to save"
   at "/account"
@@ -888,8 +890,9 @@ test "a batch uploads one observation per placed photo"
   clock settle
   expect text "detail-title" == "Notophthalmus viridescens"
   expect text "detail-date" == "May 4, 2026 at 3:30 PM"
-  scroll "detail-photo"
+  tap "tab-account"
   clock settle
+  expect text "account-name" == "Test Naturalist"
 
 test "a batch photo's species, date and notes are set in the New Observation form"
   at "/account"
@@ -939,8 +942,9 @@ test "a batch photo's species, date and notes are set in the New Observation for
   expect text "detail-title" == "Notophthalmus viridescens"
   expect text "detail-date" == "May 4, 2026 at 9:15 AM"
   expect text "detail-remarks" == "Crossing the trail after rain."
-  scroll "detail-photo"
+  tap "tab-account"
   clock settle
+  expect text "account-name" == "Test Naturalist"
 
 test "a batch photo no species is confident about offers the broader rank"
   at "/account"
