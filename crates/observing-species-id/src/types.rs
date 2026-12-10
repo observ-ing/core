@@ -8,7 +8,7 @@
 use serde::Serialize;
 
 pub use observing_species_id_protocol::{
-    IdentifyRequest, IdentifyResponse, RankFallback, SpeciesSuggestion,
+    CropBox, IdentifyRequest, IdentifyResponse, RankFallback, SpeciesSuggestion,
 };
 
 /// What [`crate::model::BioclipModel::identify`] found in a photo.

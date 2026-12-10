@@ -12,7 +12,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::auth::AuthUser;
 use crate::error::ErrorResponse;
 use crate::species_id_client::{
-    IdentifyResponse, RankFallback, SpeciesIdClient, SpeciesIdStatus, TaxonRank,
+    CropBox, IdentifyResponse, RankFallback, SpeciesIdClient, SpeciesIdStatus, TaxonRank,
 };
 use crate::state::AppState;
 use crate::taxonomy_client::{TaxonResult, TaxonomyClient};
@@ -31,12 +31,39 @@ pub struct IdentifyRequest {
     /// Maximum number of suggestions to return.
     #[serde(default)]
     limit: Option<usize>,
+    /// Region of the image to identify, e.g. the organism the user boxed.
+    /// When absent the whole image is used.
+    #[serde(default)]
+    crop: Option<IdentifyCrop>,
     /// Route to the faster live-loop model (ViT-L). The continuous camera
     /// preview sets this; the upload/capture re-ID leaves it false so it gets
     /// the full-accuracy model. Falls back to the full model when no live
     /// service is configured.
     #[serde(default)]
     live: bool,
+}
+
+/// A rectangle within the image, in fractions of its width and height
+/// (0.0–1.0) with the origin at the top-left, measured on the image as
+/// displayed (after EXIF orientation).
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[schema(as = SpeciesIdCrop)]
+pub struct IdentifyCrop {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+impl From<IdentifyCrop> for CropBox {
+    fn from(c: IdentifyCrop) -> Self {
+        CropBox {
+            x: c.x,
+            y: c.y,
+            width: c.width,
+            height: c.height,
+        }
+    }
 }
 
 /// A single ranked AI suggestion enriched with the GBIF match (when the
@@ -127,6 +154,7 @@ pub struct EnrichedIdentifyResponse {
     security(("session" = []), ("bearer" = [])),
     responses(
         (status = 200, description = "Ranked suggestions", body = EnrichedIdentifyResponse),
+        (status = 400, description = "The crop box is invalid", body = ErrorResponse),
         (status = 401, description = "Not signed in", body = ErrorResponse),
         (status = 502, description = "The identification service failed", body = ErrorResponse),
         (status = 503, description = "No identification service is configured", body = ErrorResponse),
@@ -137,12 +165,22 @@ pub async fn identify(
     _user: AuthUser,
     Json(body): Json<IdentifyRequest>,
 ) -> impl IntoResponse {
+    let crop = body.crop.map(CropBox::from);
+    if let Some(Err(message)) = crop.map(|c| c.validate()) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(ErrorResponse {
+                error: format!("Invalid crop: {message}"),
+            }),
+        )
+            .into_response();
+    }
     let Some(client) = select_client(&state, body.live) else {
         return not_configured();
     };
 
     match client
-        .identify(&body.image, body.latitude, body.longitude, body.limit)
+        .identify(&body.image, crop, body.latitude, body.longitude, body.limit)
         .await
     {
         Ok(response) => Json(enrich_suggestions(&state, response).await).into_response(),
