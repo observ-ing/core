@@ -374,7 +374,8 @@ pub struct UpsertOccurrenceParams {
 pub enum OccurrenceMedia {
     /// The record carries no media; the column is cleared.
     None,
-    /// Blob entries (a JSON array of [`BlobEntry`]) to store.
+    /// Blob entries (a JSON array of [`BlobEntry`]) resolved from the
+    /// record's media refs, to store.
     Entries(serde_json::Value),
     /// The record references media that hasn't been resolved — the ingester
     /// couldn't fetch any of it, or the caller doesn't resolve refs at all.
