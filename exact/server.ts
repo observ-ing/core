@@ -152,7 +152,8 @@ const NOTIFICATIONS = [
 ];
 const read = new Set<number>();
 const preferences = { defaultLicense: null as string | null, basemap: null,
-  crosspostInaturalist: null as boolean | null, crosspostInaturalistRequirePhotos: null as boolean | null };
+  crosspostInaturalist: null as boolean | null, crosspostInaturalistRequirePhotos: null as boolean | null,
+  scientificNameFirst: null as boolean | null };
 // iNaturalist: the linked account, links in progress and each observation's cross-post.
 let inatLogin: string | null = null;
 const inatLinks = new Map<string, string>(); // state → the app's callback
@@ -317,7 +318,7 @@ const fixtures: Record<string, (req: Request & { params: Record<string, string> 
     if (!signedIn(req)) return unauthorized();
     if (req.method === 'PUT') {
       const body = (await req.json()) as Partial<typeof preferences>;
-      for (const k of ['defaultLicense', 'crosspostInaturalist', 'crosspostInaturalistRequirePhotos'] as const) {
+      for (const k of ['defaultLicense', 'crosspostInaturalist', 'crosspostInaturalistRequirePhotos', 'scientificNameFirst'] as const) {
         if (k in body) (preferences as Record<string, unknown>)[k] = body[k] ?? null;
       }
     }

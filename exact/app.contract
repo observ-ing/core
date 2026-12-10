@@ -331,9 +331,9 @@ shape BatchEdit
 shape BatchGuess
   path: string
   scientificName: string
+  commonName: string
   rank: string
   kingdom: string
-  label: string
   confidence: number
   fallback: bool
 
@@ -364,6 +364,8 @@ shape Count
 
 shape Prefs
   license: string
+  // "scientific" or "common" as saved to the account; "" when never chosen.
+  nameOrder: string
 
 shape Account
   signedIn: bool
@@ -460,9 +462,16 @@ shape Time
 // Whether the taxon page loaded is the one a route asks for: by id, or by kingdom and name.
 fn taxonShows(t: TaxonPage, kingdom: string, name: string, id: string): bool = id != "" ? t.ref == id : (t.ref == "" and t.kingdom == kingdom and t.name == name)
 
-// A species reads by its common name, else its scientific name; neither is "Unidentified".
-fn titleOf(o: Observation): string = o.commonName != "" ? o.commonName : (o.scientificName != "" ? o.scientificName : "Unidentified")
-fn taxonTitle(common: string, scientific: string): string = common != "" ? common : scientific
+// A taxon's names in the order the viewer chose (Account › Taxon names): the common name
+// leads unless they put the scientific one first, and a taxon with only one name leads with it.
+fn leadsScientific(common: string, scientific: string, sciFirst: bool): bool = scientific != "" and (common == "" or sciFirst)
+fn leadName(common: string, scientific: string, sciFirst: bool): string = leadsScientific(common, scientific, sciFirst) ? scientific : common
+// The other name, under the leading one; "" when the taxon has only one.
+fn otherName(common: string, scientific: string, sciFirst: bool): string = (common == "" or scientific == "") ? "" : (sciFirst ? common : scientific)
+// Both names on one line, the leading one first.
+fn bothNames(common: string, scientific: string, sciFirst: bool): string = otherName(common, scientific, sciFirst) != "" ? `${leadName(common, scientific, sciFirst)} · ${otherName(common, scientific, sciFirst)}` : leadName(common, scientific, sciFirst)
+// An observation reads by its leading name; with neither name it's "Unidentified".
+fn titleOf(o: Observation, sciFirst: bool): string = (o.commonName == "" and o.scientificName == "") ? "Unidentified" : leadName(o.commonName, o.scientificName, sciFirst)
 fn countOf(n: number, one: string, many: string): string = `${formatNumber(n, "decimal")} ${n == 1 ? one : many}`
 // An edit form's photo by its key: `kept:<index>` for one the observation has, else a new photo's path.
 fn editPhotoOf(k: string, photos: Photo[], facts: PhotoFact[]): EditPhoto = k.startsWith("kept:") ? (match first(photos.filter(p => `kept:${p.index}` == k)) { case some(p) => EditPhoto(key=k, thumb=p.thumb, kept=p.index), case none => EditPhoto(key=k, thumb="", kept=-1) }) : EditPhoto(key=k, thumb=(match first(facts.filter(f => f.path == k)) { case some(f) => f.thumb, case none => "" }), kept=-1)
@@ -553,6 +562,9 @@ component App
   state welcomed = false persist
   // The appearance the person picked; setScheme keeps it across launches, this shows it.
   state theme = "system" persist
+  // Which of a taxon's names leads, kept on the device so it works signed out. Signed in, the
+  // account's saved choice wins once it loads.
+  state nameOrder = "common" persist
   state profileTab = "observations"
   state profileIdPages = 1
   // Whether this new observation (or batch) also goes to iNaturalist: your preference until you change it here.
@@ -598,6 +610,7 @@ component App
   mutation removed as shape Reply refreshes feed, home, person, taxonPage then afterRemove
   mutation marked as shape Reply refreshes notes, unread
   mutation licensed as shape Reply refreshes prefs
+  mutation nameOrdered as shape Reply refreshes prefs
   resource newFacts = describePhotos(newPhotos) as shape PhotoFact[] else empty()
   resource newSuggestions = suggestSpecies(firstPhoto, newLatShown, newLngShown, newHasPlace) as shape Suggestion[] else empty()
   resource newFound = searchTaxa(newTaxonQuery) as shape TaxonRow[] else empty()
@@ -678,6 +691,7 @@ component App
   derive newLngShown = newPlaced ? newLng : match photoPlace { case some(f) => f.longitude, case none => 0 }
   derive newUncertaintyShown = newPlaced ? newUncertainty : match photoPlace { case some(f) => f.uncertainty, case none => 0 }
   derive newLicenseShown = newLicense != "" ? newLicense : prefs.license
+  derive sciFirst = (prefs.nameOrder != "" ? prefs.nameOrder : nameOrder) == "scientific"
   derive locateError = pending(located) ? "" : match failure(located) { case some(f) => "Your location isn’t available. Place the pin on a map instead.", case none => "" }
   derive createError = match created { case some(r) => r.error, case none => "" }
   derive endBeforeStart = newEndDate != "" and newEndDate < newDayShown
@@ -894,6 +908,10 @@ component App
     setScheme(v)
   action pickLicense(v: string)
     send licensed = setLicense(v)
+  action pickNameOrder(v: string)
+    nameOrder = v
+    if account.signedIn
+      send nameOrdered = setNameOrder(v == "scientific")
 
   action dismissWelcome
     welcomed = true
@@ -1191,7 +1209,7 @@ component App
     newTaxonName = detail.obs.scientificName
     newTaxonRank = detail.obs.rank
     newTaxonKingdom = detail.obs.kingdom
-    newTaxonLabel = detail.obs.commonName != "" ? `${detail.obs.commonName} · ${detail.obs.scientificName}` : detail.obs.scientificName
+    newTaxonLabel = bothNames(detail.obs.commonName, detail.obs.scientificName, sciFirst)
     newNotes = detail.obs.remarks
     newLicense = ""
     newEndDate = detail.endDay
@@ -1233,6 +1251,9 @@ component App
       case none
         newPhotos = newPhotos
 
+  // The name order, for the components that show taxon names.
+  provide
+    sciFirst
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app"
       width="100%" height="100%" display="flex" flex-direction="column" accent-color="brand.accent"
@@ -1338,7 +1359,7 @@ component App
                 column navigationKey=`${e.id}` navigationScroll=`detail-${e.id}` position="absolute" inset=0
                   if detail.found and detail.did == e.params.did and detail.rkey == e.params.rkey
                     header display="flex" align-items="center" padding="8px 16px"
-                      text titleOf(detail.obs) role="heading" aria-level=2 testId="detail-title"
+                      text titleOf(detail.obs, sciFirst) role="heading" aria-level=2 testId="detail-title"
                     ObservationDetail(d=detail, now=now, offset=offset, scrollId=`detail-${e.id}`, openExternal=openExternal,
                       signedIn=account.signedIn, toggleLike=toggleLike, likeBusy=pending(liked), likeError=likeError,
                       openIdentify=openIdentify, canAgree=canAgree, agree=agree, agreeBusy=pending(agreed), agreeError=agreeError, withdrawError=withdrawError, removeError=removeError, edit=openEdit,
@@ -1359,10 +1380,10 @@ component App
                   header display="flex" align-items="center" justify-content="space-between" padding="8px 16px"
                     button id="back" press=back aria-label="Close" testId="photo-close"
                       image "symbol:close"
-                    text (detail.found ? titleOf(detail.obs) : "Photo") role="heading" aria-level=2
+                    text (detail.found ? titleOf(detail.obs, sciFirst) : "Photo") role="heading" aria-level=2
                   column flex=1 min-height=0 justify-content="center" align-items="center" padding=16 gap=8
                     for p in detail.photos.filter(x => x.index.toString() == e.params.index and detail.did == e.params.did and detail.rkey == e.params.rkey) key=p.index
-                      image p.url width="100%" flex=1 min-height=0 object-fit="contain" aria-label=`Photo of ${titleOf(detail.obs)}` testId="lightbox-photo"
+                      image p.url width="100%" flex=1 min-height=0 object-fit="contain" aria-label=`Photo of ${titleOf(detail.obs, sciFirst)}` testId="lightbox-photo"
                       if p.license != ""
                         text `Photo: ${p.license}` font="-exact-footnote" color="-exact-secondary-label" text-align="center"
 
@@ -1422,7 +1443,7 @@ component App
               if e.name == "taxon" or e.name == "taxonRef"
                 column navigationKey=`${e.id}` navigationScroll=`taxon-${e.id}` position="absolute" inset=0
                   header display="flex" align-items="center" padding="8px 16px"
-                    text (taxonPage.found and taxonShows(taxonPage, e.params.kingdom, e.params.name, e.params.id) ? taxonTitle(taxonPage.commonName, taxonPage.scientificName) : (e.params.id != "" ? e.params.id : e.params.name)) role="heading" aria-level=2 testId="taxon-title"
+                    text (taxonPage.found and taxonShows(taxonPage, e.params.kingdom, e.params.name, e.params.id) ? leadName(taxonPage.commonName, taxonPage.scientificName, sciFirst) : (e.params.id != "" ? e.params.id : e.params.name)) role="heading" aria-level=2 testId="taxon-title"
                   if taxonPage.found and taxonShows(taxonPage, e.params.kingdom, e.params.name, e.params.id)
                     TaxonDetail(t=taxonPage, tree=tree, toggleTree=toggleTree, now=now, offset=offset, scrollId=`taxon-${e.id}`, busy=pending(taxonPage), more=moreTaxon, openExternal=openExternal, explore=exploreTaxon,
                       commons=(commonsFor == taxonPage.scientificName ? commons : []), commonsAsked=(commonsFor != "" and commonsFor == taxonPage.scientificName),
@@ -1556,8 +1577,8 @@ component App
                                 font="-exact-footnote" color="-exact-secondary-label" testId=`batch-facts-${n}`
                               if chosenLabel(batchEdits, f.path) == ""
                                 for g in batchGuesses.filter(x => x.path == f.path and x.scientificName != "") key=g.path
-                                  button press=useGuess(f.path, g.scientificName, g.rank, g.kingdom, g.label) testId=`batch-use-${n}`
-                                    text (g.fallback ? `Use ${g.label} (${g.rank}, ${g.confidence}% likely)` : `Use ${g.label} (${g.confidence}%)`)
+                                  button press=useGuess(f.path, g.scientificName, g.rank, g.kingdom, bothNames(g.commonName, g.scientificName, sciFirst)) testId=`batch-use-${n}`
+                                    text (g.fallback ? `Use ${bothNames(g.commonName, g.scientificName, sciFirst)} (${g.rank}, ${g.confidence}% likely)` : `Use ${bothNames(g.commonName, g.scientificName, sciFirst)} (${g.confidence}%)`)
                               else
                                 button press=clearGuess(f.path) testId=`batch-clear-${n}`
                                   text "Change to Unidentified"
@@ -1590,9 +1611,9 @@ component App
                     for g, n in liveGuesses key=g.scientificName
                       row gap=8 align-items="center" flex-wrap="wrap"
                         column flex=1 min-width=0 gap=2 flex-basis="10rem"
-                          text (g.commonName != "" ? `${g.commonName} · ${g.scientificName}` : g.scientificName) testId=`live-name-${n}`
+                          text bothNames(g.commonName, g.scientificName, sciFirst) testId=`live-name-${n}`
                           text `${g.confidence}%${g.inRange ? "" : " · out of range"}` font="-exact-footnote" color="-exact-secondary-label"
-                        button press=useLiveGuess(g.scientificName, g.rank, g.kingdom, (g.commonName != "" ? `${g.commonName} · ${g.scientificName}` : g.scientificName)) testId=`live-use-${n}`
+                        button press=useLiveGuess(g.scientificName, g.rank, g.kingdom, bothNames(g.commonName, g.scientificName, sciFirst)) testId=`live-use-${n}`
                           text "Use"
                     if liveGuesses.length == 0
                       text (livePath == "" ? "Point the camera at what you see." : (pending(liveGuesses) ? "Looking…" : "Nothing recognised yet.")) color="-exact-secondary-label" testId="live-hint"
@@ -1693,19 +1714,19 @@ component App
                         for sg, n in newSuggestions key=sg.scientificName
                           if sg.above != ""
                             text sg.above font="-exact-footnote" color="-exact-secondary-label" testId="suggestion-species-label"
-                          row press=pickTaxon(sg.scientificName, sg.rank, sg.kingdom, (sg.commonName != "" ? `${sg.commonName} · ${sg.scientificName}` : sg.scientificName))
+                          row press=pickTaxon(sg.scientificName, sg.rank, sg.kingdom, bothNames(sg.commonName, sg.scientificName, sciFirst))
                             role="button" tabindex=0 flex-wrap="wrap" align-items="center" gap=8 testId=`suggestion-${n}`
                             TaxonThumb(photo=sg.photo)
-                            text (sg.commonName != "" ? `${sg.commonName} · ${sg.scientificName}` : sg.scientificName) color="-exact-link" flex=1 min-width=0 testId=`suggestion-name-${n}`
+                            text bothNames(sg.commonName, sg.scientificName, sciFirst) color="-exact-link" flex=1 min-width=0 testId=`suggestion-name-${n}`
                             text (sg.fallback ? `${capitalized(sg.rank)} · ${sg.confidence}% likely` : sg.inRange ? `${sg.confidence}%` : `${sg.confidence}% · out of range`) color="-exact-secondary-label" testId=`suggestion-score-${n}`
                         row
                           input type="search" value=newTaxonQuery input=searchNewTaxon placeholder="Search for a species" aria-label="Search for a species"
                             flex=1 min-width=0 testId="new-taxon-search"
                         for t, n in newFound key=`${t.kingdom}/${t.name}`
-                          row press=pickTaxon(t.scientificName, t.rank, t.kingdom, (t.commonName != "" ? `${t.commonName} · ${t.scientificName}` : t.scientificName))
+                          row press=pickTaxon(t.scientificName, t.rank, t.kingdom, bothNames(t.commonName, t.scientificName, sciFirst))
                             role="button" tabindex=0 flex-wrap="wrap" align-items="center" gap="2px 8px" testId=`new-found-${n}`
                             TaxonThumb(photo=t.photo)
-                            text (t.commonName != "" ? `${t.commonName} · ${t.scientificName}` : t.scientificName) color="-exact-link" flex=1 min-width=0
+                            text bothNames(t.commonName, t.scientificName, sciFirst) color="-exact-link" flex=1 min-width=0
                             if t.synonym != ""
                               text `syn. ${t.synonym}` font="-exact-footnote" color="-exact-secondary-label"
                         if newTaxonQuery.trim().length >= 2 and not pending(newFound)
@@ -1823,7 +1844,7 @@ component App
                               text sg.above font="-exact-footnote" color="-exact-secondary-label" testId="identify-species-label"
                             button press=pickId(sg.scientificName, sg.rank, sg.kingdom) disabled=pending(identified) testId=`identify-suggestion-${n}`
                               TaxonThumb(photo=sg.photo)
-                              text (sg.commonName != "" ? `${sg.commonName} · ${sg.scientificName}` : sg.scientificName) flex=1 min-width=0 testId=`identify-suggestion-name-${n}`
+                              text bothNames(sg.commonName, sg.scientificName, sciFirst) flex=1 min-width=0 testId=`identify-suggestion-name-${n}`
                               text (sg.fallback ? `${capitalized(sg.rank)} · ${sg.confidence}% likely` : sg.inRange ? `${sg.confidence}%` : `${sg.confidence}% · out of range`) color="-exact-secondary-label" testId=`identify-suggestion-score-${n}`
                           if idSuggestions.length == 0
                             row
@@ -1834,7 +1855,7 @@ component App
                       for t, n in idFound key=`${t.kingdom}/${t.name}`
                         button press=pickId(t.scientificName, t.rank, t.kingdom) disabled=pending(identified) testId=`identify-${n}`
                           TaxonThumb(photo=t.photo)
-                          text (t.commonName != "" ? `${t.commonName} · ${t.scientificName}` : t.scientificName) flex=1 min-width=0
+                          text bothNames(t.commonName, t.scientificName, sciFirst) flex=1 min-width=0
                           if t.synonym != ""
                             text `syn. ${t.synonym}` font="-exact-footnote" color="-exact-secondary-label"
                       if idFound.length == 0
@@ -2075,6 +2096,16 @@ component App
                           option "Dark" value="dark"
                       footer
                         text (theme == "system" ? "Follows your device’s light or dark setting." : "")
+                    section testId="taxon-names"
+                      header
+                        text "Taxon names"
+                      row flex-wrap="wrap" gap=8
+                        text "Show first" flex=1
+                        select value=(sciFirst ? "scientific" : "common") change=pickNameOrder aria-label="Taxon name order" testId="name-order"
+                          option "Common name" value="common"
+                          option "Scientific name" value="scientific"
+                      footer
+                        text "Where a taxon’s common and scientific names are shown together. One without a common name always shows its scientific name."
                     section testId="about"
                       link href=path("docs") testId="account-docs"
                         text "Docs" flex=1
@@ -2177,6 +2208,8 @@ component ObservationGrid
 component ObservationTable
   props
     items: Observation[]
+  inject
+    sciFirst: bool
   view
     scroll overflow-x="auto" overflow-y="hidden" width="100%" testId="obs-table"
       table aria-label="Observations" font="-exact-footnote" border-spacing=0 white-space="nowrap"
@@ -2231,7 +2264,7 @@ component ObservationTable
                 else
                   column width=36 height=36 border-radius=4 background-color="-exact-secondary-fill"
               td border-top="1px solid -exact-separator" padding="6px 8px"
-                link href=path("observation", o.did, o.rkey) aria-label=`View observation of ${titleOf(o)}` testId=`trow-${o.rkey}`
+                link href=path("observation", o.did, o.rkey) aria-label=`View observation of ${titleOf(o, sciFirst)}` testId=`trow-${o.rkey}`
                   text (o.scientificName != "" ? o.scientificName : "Unknown") font-style=(o.scientificName != "" ? "italic" : "normal") font-weight=500
               td border-top="1px solid -exact-separator" padding="6px 8px"
                 text (o.commonName != "" ? o.commonName : "—")
@@ -2276,6 +2309,8 @@ component ObservationCard
     now: number
     prefix: string
     showObserver: bool
+  inject
+    sciFirst: bool
   view
     link href=path("observation", o.did, o.rkey) testId=`${prefix}-${o.rkey}` display="flex" flex-direction="column" gap=6 min-width=0 padding=6 box-sizing="border-box" border-radius=16
       if o.photo != ""
@@ -2285,10 +2320,10 @@ component ObservationCard
           image "symbol:photo" color="-exact-secondary-label"
       column gap=2 min-width=0
         // A name with no common name is the scientific one, italic as observ.ing sets it.
-        text titleOf(o) font="-exact-headline" font-style=(o.commonName == "" and o.scientificName != "" ? "italic" : "normal")
+        text titleOf(o, sciFirst) font="-exact-headline" font-style=(leadsScientific(o.commonName, o.scientificName, sciFirst) ? "italic" : "normal")
           line-clamp=2 testId=`${prefix}-title-${o.rkey}`
-        if o.commonName != "" and o.scientificName != ""
-          text o.scientificName font-style="italic" color="-exact-secondary-label" line-clamp=2
+        if otherName(o.commonName, o.scientificName, sciFirst) != ""
+          text otherName(o.commonName, o.scientificName, sciFirst) font-style=(sciFirst ? "normal" : "italic") color="-exact-secondary-label" line-clamp=2
         // The observer and the date each have a line: a card is too narrow for both on one, where
         // the name was cut to a few letters to keep the date.
         if showObserver
@@ -2312,13 +2347,15 @@ component TaxonCardLink
   props
     t: TaxonRow
     testId: string
+  inject
+    sciFirst: bool
   view
     CardLink(href=path("taxon", t.kingdom, t.name), testId=testId)
       if t.photo != ""
         image t.photo width=40 height=40 object-fit="cover" border-radius=6 aria-label=t.scientificName
       column flex=1 min-width=0 gap=2
-        text taxonTitle(t.commonName, t.scientificName) testId=`${testId}-name`
-        text (t.commonName != "" ? `${capitalized(t.rank)} · ${t.scientificName}` : capitalized(t.rank)) font="-exact-footnote" color="-exact-secondary-label"
+        text leadName(t.commonName, t.scientificName, sciFirst) testId=`${testId}-name`
+        text (otherName(t.commonName, t.scientificName, sciFirst) != "" ? `${capitalized(t.rank)} · ${otherName(t.commonName, t.scientificName, sciFirst)}` : capitalized(t.rank)) font="-exact-footnote" color="-exact-secondary-label"
 
 // A taxon's picture beside its name in a list, as the website's search rows show it; nothing when it has none.
 component TaxonThumb
@@ -2332,13 +2369,15 @@ component TaxonLinkRow
   props
     t: TaxonRow
     testId: string
+  inject
+    sciFirst: bool
   view
     link href=path("taxon", t.kingdom, t.name) testId=testId
       row gap=12 align-items="center" flex=1 min-width=0
         TaxonThumb(photo=t.photo)
         column flex=1 min-width=0 gap=2
-          text taxonTitle(t.commonName, t.scientificName) testId=`${testId}-name`
-          text (t.commonName != "" ? `${capitalized(t.rank)} · ${t.scientificName}` : capitalized(t.rank)) font="-exact-footnote" color="-exact-secondary-label"
+          text leadName(t.commonName, t.scientificName, sciFirst) testId=`${testId}-name`
+          text (otherName(t.commonName, t.scientificName, sciFirst) != "" ? `${capitalized(t.rank)} · ${otherName(t.commonName, t.scientificName, sciFirst)}` : capitalized(t.rank)) font="-exact-footnote" color="-exact-secondary-label"
           if t.synonym != ""
             text `syn. ${t.synonym}` font="-exact-footnote" color="-exact-secondary-label" testId=`${testId}-synonym`
       image "symbol:forward-chevron"
@@ -2463,6 +2502,8 @@ component ObservationDetail
     postToInat: action
     crosspostBusy: bool
     crosspostError: string
+  inject
+    sciFirst: bool
   view
     // A content screen, as Explore and the taxon page: cards on a scroll, in two rows
     // of a main and a side column. Wide: the photos beside the name and facts, then the
@@ -2476,12 +2517,12 @@ component ObservationDetail
               column gap=8
                 for p in d.photos.slice(0, 1) key=p.index
                   link href=path("photo", d.did, d.rkey, p.index.toString()) testId="detail-photo" display="block" border-radius=12
-                    image p.url width="100%" aspect-ratio="4 / 3" object-fit="cover" border-radius=12 background-color="-exact-secondary-fill" aria-label=`Photo of ${titleOf(d.obs)}`
+                    image p.url width="100%" aspect-ratio="4 / 3" object-fit="cover" border-radius=12 background-color="-exact-secondary-fill" aria-label=`Photo of ${titleOf(d.obs, sciFirst)}`
                 if d.photos.length > 1
                   row gap=8 flex-wrap="wrap"
                     for p in d.photos.slice(1) key=p.index
                       link href=path("photo", d.did, d.rkey, p.index.toString()) testId=`detail-photo-${p.index}` border-radius=8
-                        image p.thumb width="4.5rem" height="4.5rem" object-fit="cover" border-radius=8 background-color="-exact-secondary-fill" aria-label=`Photo ${p.index + 1} of ${titleOf(d.obs)}`
+                        image p.thumb width="4.5rem" height="4.5rem" object-fit="cover" border-radius=8 background-color="-exact-secondary-fill" aria-label=`Photo ${p.index + 1} of ${titleOf(d.obs, sciFirst)}`
                 text (d.photos.length > 1 ? `${d.photos.length} photos` : match first(d.photos) { case some(p) => (p.license != "" ? `Photo ${p.license}` : ""), case none => "" }) overflow-wrap="break-word"
                   font="-exact-footnote" color="-exact-secondary-label"
           column flex="2 1 18rem" min-width=0 gap=16
@@ -2489,13 +2530,13 @@ component ObservationDetail
               if d.taxonName != ""
                 CardLink(href=path("taxon", d.taxonKingdom, d.taxonName), testId="detail-taxon")
                   column flex=1 min-width=0 gap=2
-                    text titleOf(d.obs) font="-exact-title2" hyphens="auto" font-style=(d.obs.commonName == "" and d.obs.scientificName != "" ? "italic" : "normal") overflow-wrap="break-word"
-                    if d.obs.scientificName != "" and d.obs.commonName != ""
-                      text d.obs.scientificName font-style="italic" color="-exact-secondary-label" testId="detail-sci" overflow-wrap="break-word"
+                    text titleOf(d.obs, sciFirst) font="-exact-title2" hyphens="auto" font-style=(leadsScientific(d.obs.commonName, d.obs.scientificName, sciFirst) ? "italic" : "normal") overflow-wrap="break-word"
+                    if otherName(d.obs.commonName, d.obs.scientificName, sciFirst) != ""
+                      text otherName(d.obs.commonName, d.obs.scientificName, sciFirst) font-style=(sciFirst ? "normal" : "italic") color="-exact-secondary-label" testId="detail-second-name" overflow-wrap="break-word"
                     if d.obs.rank != ""
                       text capitalized(d.obs.rank) font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="break-word"
               else
-                text titleOf(d.obs) font="-exact-title2" hyphens="auto" overflow-wrap="break-word"
+                text titleOf(d.obs, sciFirst) font="-exact-title2" hyphens="auto" overflow-wrap="break-word"
               if d.obs.needsId
                 row gap=8 align-items="center"
                   image "symbol:alert" color="-exact-system-orange"
@@ -2570,7 +2611,7 @@ component ObservationDetail
           column flex="2 1 18rem" min-width=0 gap=16
             if d.hasLocation
               exact-map latitude=d.latitude longitude=d.longitude zoomLevel=some(12)
-                markers=some([MapMarker(id="here", latitude=d.latitude, longitude=d.longitude, title=some(titleOf(d.obs)), badge=none, zIndex=none, image=none)])
+                markers=some([MapMarker(id="here", latitude=d.latitude, longitude=d.longitude, title=some(titleOf(d.obs, sciFirst)), badge=none, zIndex=none, image=none)])
                 height=240 width="100%" border-radius=12 overflow="hidden" testId="detail-map" aria-label=`Map: observed at ${d.obs.place}`
             if d.issues.length > 0
               column class=Card gap=8 testId="data-quality"
@@ -2658,6 +2699,8 @@ component TaxonDetail
     commonsBusy: bool
     commonsFailed: bool
     showCommons: action
+  inject
+    sciFirst: bool
   view
     scroll id=scrollId flex=1 min-height=0 overflow-x="hidden"
       column gap=16 padding=16 width="100%" max-width="75rem" margin="0 auto" box-sizing="border-box"
@@ -2667,9 +2710,9 @@ component TaxonDetail
             image t.photo flex="1 1 16rem" min-width=0 max-width="min(100%, 28rem)" aspect-ratio="4 / 3" object-fit="cover" border-radius=10 aria-label=t.scientificName testId="taxon-photo"
           column flex="1 1 14rem" min-width=0 gap=8
             column gap=2
-              text taxonTitle(t.commonName, t.scientificName) font="-exact-title2"
-              if t.commonName != ""
-                text t.scientificName font-style="italic" color="-exact-secondary-label" testId="taxon-sci"
+              text leadName(t.commonName, t.scientificName, sciFirst) font="-exact-title2" font-style=(leadsScientific(t.commonName, t.scientificName, sciFirst) ? "italic" : "normal") testId="taxon-name"
+              if otherName(t.commonName, t.scientificName, sciFirst) != ""
+                text otherName(t.commonName, t.scientificName, sciFirst) font-style=(sciFirst ? "normal" : "italic") color="-exact-secondary-label" testId="taxon-second-name"
               text capitalized(t.rank) font="-exact-footnote" color="-exact-secondary-label" testId="taxon-rank"
             if t.status != ""
               row gap=8 flex-wrap="wrap"

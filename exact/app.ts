@@ -886,13 +886,18 @@ const sources: Sources = {
   // 0 marks every notification read.
   markRead: ([id], store) => send('POST', '/api/notifications/read', store, id > 0 ? { id } : {}),
 
-  // --- Preferences: the license new observations get by default.
+  // --- Preferences: the license new observations get by default, and which of
+  // a taxon's names leads ("scientific", "common", or "" when never chosen).
   loadPreferences: async ([did], store) => {
-    if (!did) return { license: '' };
-    const p = await get<{ defaultLicense: string | null }>('/api/user/preferences', store);
-    return { license: p.defaultLicense ?? '' };
+    if (!did) return { license: '', nameOrder: '' };
+    const p = await get<{ defaultLicense: string | null; scientificNameFirst: boolean | null }>('/api/user/preferences', store);
+    return {
+      license: p.defaultLicense ?? '',
+      nameOrder: p.scientificNameFirst === null || p.scientificNameFirst === undefined ? '' : p.scientificNameFirst ? 'scientific' : 'common',
+    };
   },
   setLicense: ([license], store) => send('PUT', '/api/user/preferences', store, { defaultLicense: license || null }),
+  setNameOrder: ([scientificFirst], store) => send('PUT', '/api/user/preferences', store, { scientificNameFirst: scientificFirst }),
 
   // --- Suggest an identification --------------------------------------------
   // What the appview's model sees in an observation's photo (its URL), near its
@@ -1089,12 +1094,11 @@ const sources: Sources = {
   // The model's best guess for each photo, for a one-tap species: its broader
   // rank when no species is confident.
   batchSuggestions: ([paths], store, storage) => Promise.all(paths.map(async (path) => {
-    const none = { path, scientificName: '', rank: '', kingdom: '', label: '', confidence: 0, fallback: false };
+    const none = { path, scientificName: '', commonName: '', rank: '', kingdom: '', confidence: 0, fallback: false };
     try {
       const [top] = await suggest(path, null, store, storage, 1);
-      return top ? { path, scientificName: top.scientificName, rank: top.rank, kingdom: top.kingdom,
-        label: top.commonName ? `${top.commonName} · ${top.scientificName}` : top.scientificName, confidence: top.confidence,
-        fallback: top.fallback } : none;
+      return top ? { path, scientificName: top.scientificName, commonName: top.commonName, rank: top.rank, kingdom: top.kingdom,
+        confidence: top.confidence, fallback: top.fallback } : none;
     } catch {
       return none;
     }

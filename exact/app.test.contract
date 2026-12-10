@@ -9,7 +9,7 @@ test "the feed pushes an observation with its identifications, map and links"
   clock data
   clock settle
   expect text "detail-title" == "Common Loon"
-  expect text "detail-sci" == "Gavia immer"
+  expect text "detail-second-name" == "Gavia immer"
   expect text "detail-lineage" == "Animalia › Chordata › Aves › Gaviiformes › Gaviidae › Gavia"
   expect text "detail-observer" == "Ken-ichi Ueda (@kueda.net)"
   expect tree has "detail-map"
@@ -113,7 +113,7 @@ test "a species page shows its classification and can filter Explore"
   clock data
   clock settle
   expect text "taxon-title" == "Common Loon"
-  expect text "taxon-sci" == "Gavia immer"
+  expect text "taxon-second-name" == "Gavia immer"
   expect text "taxon-status" == "LC (IUCN)"
   expect tree has "ancestor-Gaviidae"
   expect text "taxon-count" == "1 Observation"
@@ -194,7 +194,7 @@ test "a taxon opens by a /taxon/:id link"
   clock data
   clock settle
   expect text "taxon-title" == "Common Loon"
-  expect text "taxon-sci" == "Gavia immer"
+  expect text "taxon-second-name" == "Gavia immer"
   expect tree has "ancestor-Gaviidae"
 
 test "a family's tree opens a genus to show its species, and closes it"
@@ -661,6 +661,66 @@ test "the default license is saved"
   reload
   clock data
   expect state prefs.license == "https://creativecommons.org/licenses/by-nc/4.0/"
+
+test "taxon names can lead with the scientific name, and it's kept"
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  expect state nameOrder == "common"
+  type "name-order" "scientific"
+  expect state nameOrder == "scientific"
+  tap "tab-explore"
+  clock data
+  expect text "obs-title-3mzucjhpluy22" == "Gavia immer"
+  tap "obs-3mzucjhpluy22"
+  clock data
+  clock settle
+  expect text "detail-title" == "Gavia immer"
+  expect text "detail-second-name" == "Common Loon"
+  tap "detail-taxon"
+  clock data
+  clock settle
+  expect text "taxon-title" == "Gavia immer"
+  expect text "taxon-second-name" == "Common Loon"
+  reload
+  clock data
+  expect state nameOrder == "scientific"
+
+test "signed in, the taxon name order is saved to the account"
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  expect state prefs.nameOrder == ""
+  type "name-order" "scientific"
+  clock data
+  expect state prefs.nameOrder == "scientific"
+  type "name-order" "common"
+  clock data
+  expect state prefs.nameOrder == "common"
+
+test "the account's saved name order wins over this device's"
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  type "name-order" "scientific"
+  clock data
+  tap "sign-out"
+  clock data
+  type "name-order" "common"
+  expect state sciFirst == false
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  expect state sciFirst == true
 
 // Phase 4: a new observation, as naturalist.test.
 test "signed out, New Observation opens Account instead"
