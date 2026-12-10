@@ -5,7 +5,9 @@
 use crate::common;
 
 use chrono::{Duration, Utc};
-use observing_db::types::{UpsertIdentificationParams, UpsertOccurrenceParams, UpsertRemarkParams};
+use observing_db::types::{
+    OccurrenceMedia, UpsertIdentificationParams, UpsertOccurrenceParams, UpsertRemarkParams,
+};
 use observing_db::{crossposts, identifications, occurrences, remarks};
 
 const ALICE: &str = "did:plc:alice";
@@ -33,7 +35,7 @@ fn occurrence() -> UpsertOccurrenceParams {
         coordinate_uncertainty_meters: None,
         organism_quantity: None,
         organism_quantity_type: None,
-        associated_media: None,
+        associated_media: OccurrenceMedia::None,
         external_records: None,
         occurrence_remarks_uri: None,
         event_remarks_uri: None,

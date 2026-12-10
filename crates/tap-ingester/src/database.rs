@@ -11,6 +11,7 @@ use chrono::{DateTime, Utc};
 use observing_bootstrap::db::PoolConfig;
 use observing_db::identifications::CommunityIdsRefresher;
 use observing_db::processing;
+use observing_db::types::OccurrenceMedia;
 use observing_tasks::{Task, Tasks, Trigger};
 use serde_json::Value;
 use sqlx::postgres::PgPool;
@@ -130,6 +131,8 @@ impl Database {
         // The appview write path populates associated_media directly from
         // in-memory blobs, but firehose-only ingestion has only strong refs
         // and must fetch the referenced media records from the author's PDS.
+        // Whatever resolves is stored; if nothing does, the parser's
+        // `Unresolved` keeps the photos already stored.
         if !parsed.associated_media_refs.is_empty() {
             let entries = self
                 .media_resolver
@@ -137,7 +140,7 @@ impl Database {
                 .await;
             if !entries.is_empty() {
                 match serde_json::to_value(&entries) {
-                    Ok(v) => parsed.params.associated_media = Some(v),
+                    Ok(v) => parsed.params.associated_media = OccurrenceMedia::Entries(v),
                     Err(e) => warn!(error = %e, "Failed to serialize resolved associated_media"),
                 }
             }
