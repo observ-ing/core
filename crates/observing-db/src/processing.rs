@@ -5,7 +5,7 @@
 //! the ingester (asynchronous firehose path).
 
 use crate::types::{
-    BlobEntry, CreateLikeParams, ExternalRecordEntry, OccurrenceMedia, UpsertCommentParams,
+    CreateLikeParams, ExternalRecordEntry, OccurrenceMedia, UpsertCommentParams,
     UpsertIdentificationParams, UpsertInteractionParams, UpsertOccurrenceParams,
     UpsertRemarkParams,
 };
@@ -16,7 +16,6 @@ use observing_lexicons::ing_observ::temp::{
     comment::Comment,
     interaction::{Interaction, InteractionSubject},
 };
-use serde::Deserialize;
 use serde_json::Value;
 
 /// Errors that can occur during record processing
@@ -189,7 +188,8 @@ pub struct ParsedOccurrence {
 /// Convert an occurrence record JSON to database params.
 ///
 /// The `record_json` should be the full AT Protocol record value (a `serde_json::Value`).
-/// Fields like `blobs` are extracted from the raw JSON to populate `associated_media`.
+/// `media` strong refs are returned unresolved in
+/// [`ParsedOccurrence::associated_media_refs`] for the caller to resolve.
 ///
 /// `fallback_time` is used for `created_at` when the record's `createdAt` is
 /// missing or unparseable — typically the firehose commit time, which closely
@@ -286,20 +286,15 @@ pub fn occurrence_from_json(
         })
         .unwrap_or_default();
 
-    // Legacy inline `blobs` (image embeds) are stored as-is. `media` strong
-    // refs need their media records fetched, which is the ingester's job:
-    // until it does, they're `Unresolved`, so a caller that doesn't resolve
-    // (backfill, replay) keeps the photos already stored. A record with
-    // neither has no media, and an edit that removed every photo must clear
-    // the stored ones (#1083).
-    let legacy_blobs = record_json.get("blobs").filter(|v| {
-        // Borrow-deserialize to validate shape without cloning the Value.
-        Vec::<BlobEntry>::deserialize(*v).is_ok_and(|blobs| !blobs.is_empty())
-    });
-    let associated_media = match legacy_blobs {
-        Some(v) => OccurrenceMedia::Entries(v.clone()),
-        None if !associated_media_refs.is_empty() => OccurrenceMedia::Unresolved,
-        None => OccurrenceMedia::None,
+    // `media` strong refs need their media records fetched, which is the
+    // ingester's job: until it does, they're `Unresolved`, so a caller that
+    // doesn't resolve (backfill, replay) keeps the photos already stored. A
+    // record without them has no media, and an edit that removed every photo
+    // must clear the stored ones (#1083).
+    let associated_media = if associated_media_refs.is_empty() {
+        OccurrenceMedia::None
+    } else {
+        OccurrenceMedia::Unresolved
     };
 
     // Cross-platform references to the same occurrence (iNaturalist, another
@@ -1433,21 +1428,6 @@ mod tests {
         assert_eq!(
             parse_media(serde_json::json!({ "media": [] })),
             OccurrenceMedia::None
-        );
-        assert_eq!(
-            parse_media(serde_json::json!({ "blobs": [] })),
-            OccurrenceMedia::None
-        );
-    }
-
-    #[test]
-    fn test_occurrence_from_json_stores_legacy_inline_blobs() {
-        let blobs = serde_json::json!([{
-            "image": { "$type": "blob", "ref": { "$link": "bafyblob" }, "mimeType": "image/jpeg", "size": 1 }
-        }]);
-        assert_eq!(
-            parse_media(serde_json::json!({ "blobs": blobs.clone() })),
-            OccurrenceMedia::Entries(blobs)
         );
     }
 
