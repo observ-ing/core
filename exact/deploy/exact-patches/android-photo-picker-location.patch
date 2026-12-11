@@ -1,0 +1,58 @@
+diff --git a/host/android/canvas/src/main/java/dev/exact/canvas/FilePicker.kt b/host/android/canvas/src/main/java/dev/exact/canvas/FilePicker.kt
+index c2d054bc7..c597824db 100644
+--- a/host/android/canvas/src/main/java/dev/exact/canvas/FilePicker.kt
++++ b/host/android/canvas/src/main/java/dev/exact/canvas/FilePicker.kt
+@@ -34,8 +34,11 @@ internal object FilePicker {
+         val main = Handler(Looper.getMainLooper())
+         val photo = Build.VERSION.SDK_INT >= 33 ||
+             (Build.VERSION.SDK_INT >= 30 && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.R) >= 2)
++        // The photo picker offers to keep a photo's location from T extension 23 (as androidx.photopicker checks).
++        val location = Build.VERSION.SDK_INT >= 33 &&
++            SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) >= 23
+         fun launch(usePhoto: Boolean) {
+-            val request = intent(accept, multiple, usePhoto)
++            val request = intent(accept, multiple, usePhoto, location)
+             Extensions.start(request, failed = { reason ->
+                 if (request.action == MediaStore.ACTION_PICK_IMAGES && reason == "NotFoundError") {
+                     answer(FALLBACK)
+@@ -72,13 +75,16 @@ internal object FilePicker {
+         else type
+     }.filter { it.isNotEmpty() }.distinct()
+ 
+-    fun intent(accept: List<String>, multiple: Boolean, photoAvailable: Boolean): Intent {
++    fun intent(accept: List<String>, multiple: Boolean, photoAvailable: Boolean, locationAvailable: Boolean = false): Intent {
+         val types = mimeTypes(accept)
+         val visual = types.isNotEmpty() && types.all { it == "image/*" || it == "video/*" }
+         if (photoAvailable && visual) return Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+             type = types.singleOrNull()
+             if (multiple) putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX,
+                 if (Build.VERSION.SDK_INT >= 33) MediaStore.getPickImagesMaxLimit() else 100)
++            // Without this the picker strips GPS from the copies it hands back; with it, the picker asks the person
++            // whether to keep it. The document picker has no such request.
++            if (locationAvailable) putExtra(MediaStore.EXTRA_REQUEST_LOCATION_METADATA_ACCESS, true)
+         }
+         val offered = if (convertsHeic(accept)) (types + listOf("image/heic", "image/heif")).distinct() else types
+         return Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).apply {
+diff --git a/host/android/canvas/src/test/java/dev/exact/canvas/FilePickerTest.kt b/host/android/canvas/src/test/java/dev/exact/canvas/FilePickerTest.kt
+index 11c6195e1..f605e2d42 100644
+--- a/host/android/canvas/src/test/java/dev/exact/canvas/FilePickerTest.kt
++++ b/host/android/canvas/src/test/java/dev/exact/canvas/FilePickerTest.kt
+@@ -85,6 +85,18 @@ class FilePickerTest {
+         assertEquals(100, intent.getIntExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 0))
+     }
+ 
++    @Test fun photoPickerAsksToKeepLocationWhereThePickerCanOfferIt() {
++        val intent = FilePicker.intent(listOf("image/*"), true, true, locationAvailable = true)
++        assertEquals(MediaStore.ACTION_PICK_IMAGES, intent.action)
++        assertTrue(intent.getBooleanExtra(MediaStore.EXTRA_REQUEST_LOCATION_METADATA_ACCESS, false))
++    }
++
++    @Test fun photoPickerLeavesLocationAloneWhereThePickerCannotOfferIt() {
++        val intent = FilePicker.intent(listOf("image/*"), true, true, locationAvailable = false)
++        assertEquals(MediaStore.ACTION_PICK_IMAGES, intent.action)
++        assertFalse(intent.hasExtra(MediaStore.EXTRA_REQUEST_LOCATION_METADATA_ACCESS))
++    }
++
+     @Test fun acceptChoosesThePlatformPickerAndItsMimeFilters() {
+         assertEquals(listOf("image/jpeg", "image/png"), FilePicker.mimeTypes(listOf(".JPG", " image/jpeg ", ".png")))
+         val images = FilePicker.intent(listOf("image/*"), true, true)
