@@ -253,6 +253,9 @@ jobs:
         working-directory: exact
         env:
           TZ: UTC
+          # A reused private web build does not restore .exact/typescript-inputs.json,
+          # which test needs to discover the app's server on a fresh checkout.
+          EXACT_NO_CACHE: '1'
 
   # Exact's checker: every screen the tests reach, light and dark, at a phone's
   # and a desktop's width and at the largest text size, for accessibility and
