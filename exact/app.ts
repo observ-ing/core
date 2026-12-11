@@ -142,6 +142,43 @@ function toBase64(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
+
+// A JSON body with photos in it (the appview takes them as base64), written
+// to a file a piece at a time and sent from there. Built whole in memory, a
+// photo's encoding and the body's JSON take a phone's Hermes far past the
+// 100 ms a turn may take, and a native request holds at most 4 MiB; sent
+// with `exactBodyFrom`, the body never enters JavaScript. A string part is
+// JSON as it is; a photo part is written as base64, a multiple of 3 bytes at
+// a time so only its last piece pads, each write its own turn.
+type BodyPart = string | Uint8Array;
+const BASE64_PIECE = 0x6000;
+// `body` as JSON, with `key` holding what `value` writes.
+function withPart(body: object, key: string, value: BodyPart[]): BodyPart[] {
+  const head = JSON.stringify(body);
+  return [`${head.slice(0, -1)}${head === '{}' ? '' : ','}${JSON.stringify(key)}:`, ...value, '}'];
+}
+// An `images` array of JPEGs, as CreateOccurrenceRequest and UpdateOccurrenceRequest take it.
+const imageParts = (photos: Uint8Array[]): BodyPart[] => [
+  '[', ...photos.flatMap((p, i) => [`${i > 0 ? ',' : ''}{"mimeType":"image/jpeg","data":"`, p, '"}']), ']',
+];
+async function sendBody(url: string, method: string, parts: BodyPart[], store: Store, storage: Storage, timeout: number) {
+  await ensureUploadDir(storage);
+  const path = `app:/tmp/upload/body-${randomString(9)}.json`;
+  const text = new TextEncoder();
+  try {
+    for (const part of parts) {
+      if (typeof part === 'string') await storage.fs.appendFile(path, text.encode(part));
+      else for (let i = 0; i < part.length; i += BASE64_PIECE) {
+        await storage.fs.appendFile(path, text.encode(btoa(String.fromCharCode(...part.subarray(i, i + BASE64_PIECE)))));
+      }
+    }
+    return await fetch(url, {
+      method, headers: { ...authHeaders(store), 'Content-Type': 'application/json' }, exactBodyFrom: path, exactTimeout: timeout,
+    });
+  } finally {
+    await storage.fs.rm(path).catch(() => {});
+  }
+}
 const readBytes = async (storage: Storage, path: string) => new Uint8Array(await storage.fs.readFile(path));
 // Where previews and uploads are written; made on first use.
 let uploadDir: Promise<void> | null = null;
@@ -242,13 +279,9 @@ type Suggestion = Result<'suggestSpecies'>[number];
 async function suggest(
   path: string, place: { latitude: number; longitude: number } | null, store: Store, storage: Storage, limit: number, live = false,
 ): Promise<Suggestion[]> {
-  const image = toBase64(await shrunk(await asJpeg(path, store, storage), 'id', 1024, 600_000, storage));
-  const response = await fetch(`${API}/api/species-id`, {
-    method: 'POST',
-    headers: { ...authHeaders(store), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ image, limit, ...(place ?? {}), ...(live ? { live: true } : {}) }),
-    exactTimeout: 60000,
-  });
+  const image = await shrunk(await asJpeg(path, store, storage), 'id', 1024, 600_000, storage);
+  const parts = withPart({ limit, ...(place ?? {}), ...(live ? { live: true } : {}) }, 'image', ['"', image, '"']);
+  const response = await sendBody(`${API}/api/species-id`, 'POST', parts, store, storage, 60000);
   if (!response.ok) return [];
   const body = (await response.json()) as { suggestions: EnrichedSuggestion[]; fallback?: EnrichedFallback | null };
   const species = body.suggestions.map((s) => ({
@@ -929,16 +962,13 @@ const sources: Sources = {
   ) => {
     const fail = (error: string) => ({ ok: false, error, did: '', rkey: '' });
     if (!kept(store)) return fail('Sign in first.');
-    let request: CreateOccurrenceRequest;
+    let request: Omit<CreateOccurrenceRequest, 'images'>;
+    const photos: Uint8Array[] = [];
     try {
       // The appview says how big a photo the person's own server takes.
       const limit = await get<{ maxImageBytes: number }>('/api/user/upload-limit', store).then(
         (l) => l.maxImageBytes, () => 1_000_000);
-      const images = [];
-      for (const path of paths) {
-        const bytes = await shrunk(await asJpeg(path, store, storage), 'upload', 4000, limit, storage);
-        images.push({ data: toBase64(bytes), mimeType: 'image/jpeg' });
-      }
+      for (const path of paths) photos.push(await shrunk(await asJpeg(path, store, storage), 'upload', 4000, limit, storage));
       request = {
         latitude,
         longitude,
@@ -946,7 +976,6 @@ const sources: Sources = {
         ...(eventDate ? { eventDate: eventDateOf(eventDate, endDate, zone) } : {}),
         ...(quantity.trim() ? { organismQuantity: quantity.trim(), ...(quantityType ? { organismQuantityType: quantityType } : {}) } : {}),
         ...(links.length > 0 ? { externalRecords: links.map(externalRecord) } : {}),
-        images,
         ...(license ? { license } : {}),
         ...(scientificName ? { scientificName, ...(rank ? { taxonRank: rank } : {}), ...(kingdom ? { kingdom } : {}) } : {}),
         ...(notes.trim() ? { occurrenceRemarks: notes.trim() } : {}),
@@ -957,12 +986,7 @@ const sources: Sources = {
     }
     let response: Response;
     try {
-      response = await fetch(`${API}/api/occurrences`, {
-        method: 'POST',
-        headers: { ...authHeaders(store), 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-        exactTimeout: 120000,
-      });
+      response = await sendBody(`${API}/api/occurrences`, 'POST', withPart(request, 'images', imageParts(photos)), store, storage, 120000);
     } catch {
       return fail('Can’t reach observ.ing. Check your connection and try again.');
     }
@@ -987,16 +1011,13 @@ const sources: Sources = {
     const fail = (error: string) => ({ ok: false, error });
     if (!kept(store)) return fail('Sign in first.');
     const path = `/api/occurrences/${encodeURIComponent(uri)}`;
-    let request: UpdateOccurrenceRequest;
+    let request: Omit<UpdateOccurrenceRequest, 'images'>;
+    const photos: Uint8Array[] = [];
     try {
       const o = (await get<OccurrenceDetailResponse>(path, store)).occurrence;
       const limit = paths.length === 0 ? 0 : await get<{ maxImageBytes: number }>('/api/user/upload-limit', store).then(
         (l) => l.maxImageBytes, () => 1_000_000);
-      const images = [];
-      for (const p of paths) {
-        const bytes = await shrunk(await asJpeg(p, store, storage), 'upload', 4000, limit, storage);
-        images.push({ data: toBase64(bytes), mimeType: 'image/jpeg' });
-      }
+      for (const p of paths) photos.push(await shrunk(await asJpeg(p, store, storage), 'upload', 4000, limit, storage));
       // The form's order: `kept:<index>` for a photo the record has, else a new
       // photo's path. A photo's URL ends in its blob CID.
       const cid = (i: number) => o.images[i]?.url.split('/').at(-1) ?? '';
@@ -1025,7 +1046,7 @@ const sources: Sources = {
         ...(notes.trim() ? { occurrenceRemarks: notes.trim() } : {}),
         retainedBlobCids,
         photoOrder,
-        ...(images.length > 0 ? { images, ...(license ? { license } : {}) } : {}),
+        ...(photos.length > 0 && license ? { license } : {}),
         ...(renamed ? { scientificName, ...(rank ? { taxonRank: rank } : {}), ...(kingdom ? { kingdom } : {}) } : {}),
       };
     } catch (e) {
@@ -1033,12 +1054,8 @@ const sources: Sources = {
     }
     let response: Response;
     try {
-      response = await fetch(`${API}/api/occurrences`, {
-        method: 'PUT',
-        headers: { ...authHeaders(store), 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-        exactTimeout: 120000,
-      });
+      const parts = photos.length > 0 ? withPart(request, 'images', imageParts(photos)) : [JSON.stringify(request)];
+      response = await sendBody(`${API}/api/occurrences`, 'PUT', parts, store, storage, 120000);
     } catch {
       return fail('Can’t reach observ.ing. Check your connection and try again.');
     }
@@ -1066,12 +1083,8 @@ const sources: Sources = {
   // Send what's waiting. Signed out, nothing is sent and the queue keeps it.
   sendQueue: async (_args, store, storage) => {
     if (!kept(store)) return { sent: 0, failed: 0, waiting: (await readQueue(storage)).filter((q) => q.status === 'waiting').length, offline: false, error: 'Sign in to upload.' };
-    const result = await sendWaiting(storage, (body) => fetch(`${API}/api/occurrences`, {
-      method: 'POST',
-      headers: { ...authHeaders(store), 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      exactTimeout: 120000,
-    }), toBase64);
+    const result = await sendWaiting(storage, (body, photos) =>
+      sendBody(`${API}/api/occurrences`, 'POST', withPart(body, 'images', imageParts(photos)), store, storage, 120000));
     // The sent ones have left the queue already, so a relaunch can't send them
     // twice; this only holds back the refresh until they show with their names.
     const { created, ...counts } = result;

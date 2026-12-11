@@ -693,7 +693,8 @@ component App
   derive newLicenseShown = newLicense != "" ? newLicense : prefs.license
   derive sciFirst = (prefs.nameOrder != "" ? prefs.nameOrder : nameOrder) == "scientific"
   derive locateError = pending(located) ? "" : match failure(located) { case some(f) => "Your location isn’t available. Place the pin on a map instead.", case none => "" }
-  derive createError = match created { case some(r) => r.error, case none => "" }
+  // A send the runner refused (an overrun, say) answers nothing: say so, or the form goes back to Save without a word.
+  derive createError = match failure(created) { case some(f) => "The observation wasn’t saved. Try again.", case none => match created { case some(r) => r.error, case none => "" } }
   derive endBeforeStart = newEndDate != "" and newEndDate < newDayShown
   derive photoOffset = match first(newFacts) { case some(f) => f.offset, case none => "" }
   // The photo's offset goes with the photo's clock: a date set by hand is this device's.
@@ -708,7 +709,7 @@ component App
   derive canDoneBatchPhoto = not endBeforeStart and not needsKingdom and not pending(newFacts)
   derive canSave = newHasPlace and not endBeforeStart and not needsKingdom and not pending(created) and not pending(newFacts)
   derive canUpdate = newHasPlace and not endBeforeStart and not needsKingdom and not pending(updated) and not pending(newFacts)
-  derive updateError = match updated { case some(r) => r.error, case none => "" }
+  derive updateError = match failure(updated) { case some(f) => "Your changes weren’t saved. Try again.", case none => match updated { case some(r) => r.error, case none => "" } }
   derive editPhotos = editOrder.map(k => editPhotoOf(k, detail.photos, newFacts))
   derive newCrosspost = inat.linked and (newCrosspostTouched ? newCrosspostOn : inat.crosspost)
   derive batchCrosspost = inat.linked and (batchCrosspostTouched ? batchCrosspostOn : inat.crosspost)

@@ -601,6 +601,29 @@ test "your own observation can be edited"
   expect text "detail-quantity" == "2 (individuals)"
   expect tree has "external-BugGuide"
 
+test "an edit whose save fails says so"
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  tap "tab-explore"
+  clock data
+  tap "obs-3mzvx3lfxlr22"
+  clock data
+  clock settle
+  tap "edit-observation"
+  clock settle
+  type "new-notes" "A loon, seen from the pier."
+  fail source updateObservation times 1
+  tap "edit-save"
+  clock data
+  clock settle
+  expect text "edit-error" == "Your changes weren’t saved. Try again."
+  expect enabled "edit-save"
+
 test "an edit's photos can be put in a new order"
   at "/account"
   epoch "2026-11-09T23:00:00Z"
@@ -795,6 +818,28 @@ test "without a photo, a place on the map is enough to save"
   clock settle
   expect text "detail-title" == "Unidentified"
   expect text "needs-id" == "Needs an identification"
+
+// A save the runner refuses (an overrun on a phone, say) answers nothing, so
+// the form says so instead of going back to Save without a word.
+test "a new observation whose save fails says so"
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  tap "tab-home"
+  clock data
+  tap "home-new-observation"
+  clock settle
+  tap "new-place-on-map"
+  fail source createObservation times 1
+  tap "new-save"
+  clock data
+  clock settle
+  expect text "new-error" == "The observation wasn’t saved. Try again."
+  expect enabled "new-save"
 
 test "a new observation can span several days and count what was seen"
   at "/account"

@@ -101,8 +101,7 @@ async function forget(storage: Storage, item: Queued) {
  */
 export function sendWaiting(
   storage: Storage,
-  post: (body: CreateOccurrenceRequest) => Promise<Response>,
-  toBase64: (bytes: Uint8Array) => string,
+  post: (body: Queued['body'], photos: Uint8Array[]) => Promise<Response>,
 ): Promise<Sent> {
   return inTurn(async () => {
     const items = await readQueue(storage);
@@ -116,9 +115,9 @@ export function sendWaiting(
       }
       let response: Response;
       try {
-        const images = [];
-        for (const p of item.photos) images.push({ data: toBase64(new Uint8Array(await storage.fs.readFile(p))), mimeType: 'image/jpeg' });
-        response = await post({ ...item.body, images });
+        const photos = [];
+        for (const p of item.photos) photos.push(new Uint8Array(await storage.fs.readFile(p)));
+        response = await post(item.body, photos);
       } catch {
         kept.push({ ...item, attempts: item.attempts + 1 });
         result.offline = true;
