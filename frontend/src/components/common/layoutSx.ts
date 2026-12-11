@@ -117,7 +117,11 @@ export const stickyHeaderSx: SxProps<Theme> = {
 export const accentListItemSx = {
   pl: 2,
   borderLeft: 3,
-  borderRadius: "0 4px 4px 0",
+  // Square on the accent side; half the theme corner radius on the outer side.
+  borderRadius: (theme: Theme) => {
+    const r = Number(theme.shape.borderRadius) * 0.5;
+    return `0 ${r}px ${r}px 0`;
+  },
   py: 1,
 } as const;
 
