@@ -14,6 +14,7 @@ import UndoIcon from "@mui/icons-material/Undo";
 import {
   cardRadius,
   coverImageSx,
+  overlayBadgeSx,
   panelRadius,
   thumbnailFrameSx,
   touchTarget,
@@ -399,11 +400,8 @@ export function PhonePhotos({
                     bottom: 6,
                     minWidth: 24,
                     px: 0.75,
-                    borderRadius: 3,
-                    bgcolor: theme.palette.overlay["modalChip"],
-                    color: "common.white",
+                    ...overlayBadgeSx,
                     fontFamily: monoStack,
-                    fontWeight: 600,
                   }}
                 >
                   {i + 1}
