@@ -1,4 +1,5 @@
 import { Skeleton } from "@mui/material";
+import { cardRadiusUnits } from "../../theme";
 
 /**
  * Rounded-rectangle placeholder for a section card while its content is
@@ -6,5 +7,7 @@ import { Skeleton } from "@mui/material";
  * section cards.
  */
 export function SectionCardSkeleton({ height, mt }: { height: number; mt?: number }) {
-  return <Skeleton variant="rectangular" height={height} sx={{ mt, borderRadius: 2 }} />;
+  return (
+    <Skeleton variant="rectangular" height={height} sx={{ mt, borderRadius: cardRadiusUnits }} />
+  );
 }

@@ -1,5 +1,6 @@
 import type { SxProps, Theme } from "@mui/material";
 import { miniIconSx } from "../common/layoutSx";
+import { cardRadiusUnits } from "../../theme";
 
 /** Profile header container styles shared between ProfileView and ProfileHeaderSkeleton */
 export const PROFILE_HEADER_SX: SxProps<Theme> = {
@@ -13,7 +14,7 @@ export const PROFILE_STAT_BOX_SX: SxProps<Theme> = {
   textAlign: "center",
   flex: 1,
   bgcolor: "action.hover",
-  borderRadius: 2,
+  borderRadius: cardRadiusUnits,
   py: 1.5,
   px: 1,
 };
