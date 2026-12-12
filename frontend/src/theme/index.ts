@@ -162,11 +162,19 @@ const lightPalette = {
   cardShadow: cardShadowColors,
 };
 
-// The rounder "card" corner (twice the base shape radius) shared by outlined
-// Papers, ListItemButtons and popup Menus. One place for the multiplier so the
-// three surfaces can't drift apart.
+/**
+ * The rounder "card" corner, in multiples of the base `shape.borderRadius`
+ * (so `sx={{ borderRadius: cardRadiusUnits }}` resolves to the same 16px).
+ * Shared by the outlined Paper/ListItemButton/Menu overrides below and by
+ * hand-built card surfaces (batch cards, stat boxes, drop zones, card
+ * skeletons) so they can't drift apart.
+ */
+export const cardRadiusUnits = 2;
+
+// The theme-override form of the card corner for outlined Papers,
+// ListItemButtons and popup Menus.
 const cardRadiusStyle = ({ theme }: { theme: Theme }) => ({
-  borderRadius: Number(theme.shape.borderRadius) * 2,
+  borderRadius: Number(theme.shape.borderRadius) * cardRadiusUnits,
 });
 
 const createAppTheme = (mode: PaletteMode): Theme => {

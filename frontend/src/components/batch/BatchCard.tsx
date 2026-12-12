@@ -38,7 +38,7 @@ import {
   type BatchObservation,
 } from "../../lib/batchUpload";
 import { formatCoordinate } from "../../lib/utils";
-import { monoStack } from "../../theme";
+import { cardRadiusUnits, monoStack } from "../../theme";
 import { setPhotoDragImage } from "./photoDragImage";
 import { StatusLine } from "./StatusLine";
 
@@ -212,7 +212,7 @@ export function BatchCard({
         display: "flex",
         flexDirection: "column",
         bgcolor: "background.paper",
-        borderRadius: 2,
+        borderRadius: cardRadiusUnits,
         border: 2,
         borderColor,
         boxShadow: dropState === "none" ? 1 : 4,
