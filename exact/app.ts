@@ -387,6 +387,11 @@ function linkLabel(r: { uri: string; service?: string | null }): string {
   }
   return r.service || (r.uri.startsWith('at://') ? 'AT Protocol record' : r.uri);
 }
+// The blob CID of an observation's photo at `index`: the end of its URL.
+function photoCid(o: Occurrence, index: number): string {
+  return o.images[index]?.url.split('/').at(-1) ?? '';
+}
+
 // A link to the same sighting elsewhere, with the lexicon's `service` where its
 // host is one we know (an iNaturalist node or self-hosted one, BugGuide).
 function externalRecord(uri: string): { uri: string; service?: string } {
@@ -924,20 +929,34 @@ const sources: Sources = {
     return suggest(path, placed ? { latitude, longitude } : null, store, storage, 5);
   },
 
+  // `duplicateOf` (else "") is one of your own observations this one shares
+  // photos, time and place with: another organism in the same photos. `order`
+  // is the photos in order as the edit form names them (`kept:<index>` for the
+  // duplicated one's, which the appview points at rather than copying, else a
+  // new photo's path); without a duplicate, it's just the new photos.
   createObservation: async (
-    [paths, scientificName, rank, kingdom, eventDate, endDate, zone, latitude, longitude, uncertainty, quantity, quantityType, links, notes, license, crosspost], store, storage,
+    [paths, scientificName, rank, kingdom, eventDate, endDate, zone, latitude, longitude, uncertainty, quantity, quantityType, links, notes, license, crosspost, duplicateOf, order], store, storage,
   ) => {
     const fail = (error: string) => ({ ok: false, error, did: '', rkey: '' });
     if (!kept(store)) return fail('Sign in first.');
     let request: CreateOccurrenceRequest;
     try {
       // The appview says how big a photo the person's own server takes.
-      const limit = await get<{ maxImageBytes: number }>('/api/user/upload-limit', store).then(
+      const limit = paths.length === 0 ? 0 : await get<{ maxImageBytes: number }>('/api/user/upload-limit', store).then(
         (l) => l.maxImageBytes, () => 1_000_000);
       const images = [];
       for (const path of paths) {
         const bytes = await shrunk(await asJpeg(path, store, storage), 'upload', 4000, limit, storage);
         images.push({ data: toBase64(bytes), mimeType: 'image/jpeg' });
+      }
+      let duplicate: Pick<CreateOccurrenceRequest, 'duplicateOf' | 'photoOrder' | 'eventRemarks'> = {};
+      if (duplicateOf) {
+        const source = await get<OccurrenceDetailResponse>(`/api/occurrences/${encodeURIComponent(duplicateOf)}`, store).then(
+          (d) => d.occurrence, () => { throw new Error('Couldn’t load the observation being duplicated. Try again.'); });
+        const photoOrder: PhotoOrderEntry[] = order.map((k) =>
+          k.startsWith('kept:') ? { retained: photoCid(source, Number(k.slice(5))) } : { new: paths.indexOf(k) });
+        // The same event, so its event remarks too.
+        duplicate = { duplicateOf, photoOrder, ...(source.eventRemarks ? { eventRemarks: source.eventRemarks } : {}) };
       }
       request = {
         latitude,
@@ -951,6 +970,7 @@ const sources: Sources = {
         ...(scientificName ? { scientificName, ...(rank ? { taxonRank: rank } : {}), ...(kingdom ? { kingdom } : {}) } : {}),
         ...(notes.trim() ? { occurrenceRemarks: notes.trim() } : {}),
         ...(crosspost ? { crosspostToInaturalist: true } : {}),
+        ...duplicate,
       };
     } catch (e) {
       return fail((e as Error).message || 'A photo couldn’t be prepared. Try another.');
@@ -998,10 +1018,9 @@ const sources: Sources = {
         images.push({ data: toBase64(bytes), mimeType: 'image/jpeg' });
       }
       // The form's order: `kept:<index>` for a photo the record has, else a new
-      // photo's path. A photo's URL ends in its blob CID.
-      const cid = (i: number) => o.images[i]?.url.split('/').at(-1) ?? '';
+      // photo's path.
       const photoOrder: PhotoOrderEntry[] = order.map((k) =>
-        k.startsWith('kept:') ? { retained: cid(Number(k.slice(5))) } : { new: paths.indexOf(k) });
+        k.startsWith('kept:') ? { retained: photoCid(o, Number(k.slice(5))) } : { new: paths.indexOf(k) });
       const retainedBlobCids = photoOrder.flatMap((e) => ('retained' in e ? [e.retained] : []));
       // Unchanged in the form, the date keeps what the record says (a date with
       // no time, an interval's exact ends); changed, it's what the form says.
