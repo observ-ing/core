@@ -273,7 +273,11 @@ export interface ObservationInput {
 }
 
 export async function submitObservation(
-  data: ObservationInput,
+  data: ObservationInput & {
+    /** One of the user's own observations whose photos this one shares. */
+    duplicateOf?: string;
+    photoOrder?: PhotoOrderEntry[];
+  },
 ): Promise<{ uri: string; cid: string }> {
   return fetchApi(`${API_BASE}/api/occurrences`, "Failed to submit", {
     method: "POST",

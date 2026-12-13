@@ -16,6 +16,8 @@ routes nav
       photo "/observation/:did/:rkey/photo/:index"
       identify "/observation/:did/:rkey/identify"
       edit "/observation/:did/:rkey/edit"
+      // A new observation sharing this one's photos, time and place: another organism in them.
+      duplicate "/observation/:did/:rkey/duplicate"
     profile "/profile/:did"
     taxon "/taxon/:kingdom/:name"
     // observ.ing's link to a taxon it has no kingdom for: a GBIF id or a scientific name.
@@ -545,8 +547,8 @@ component App
   // Links to the same sighting on other sites.
   state newLinks: string[] = []
   state newLinkDraft = ""
-  // Editing your own observation reuses the new one's form; these are the photos it keeps, by index.
-  // The edit form's photos in order: `kept:<index>` for the observation's own, a path for a new one.
+  // Editing or duplicating your own observation reuses the new one's form.
+  // Its photos in order: `kept:<index>` for the observation's own, a path for a new one.
   state editOrder: string[] = []
   // Batch upload: the picked photos and each one's chosen species; a place for those without GPS.
   state batchPhotos: string[] = []
@@ -577,8 +579,8 @@ component App
   state commonsFor = ""
 
   // Each kind of screen reads the topmost entry of its kind; a covered one reads again when it is back on top.
-  derive obsDid = match stack(nav).filter(x => x.name == "observation" or x.name == "photo" or x.name == "identify" or x.name == "edit").at(-1) { case some(x) => x.params.did, case none => "" }
-  derive obsRkey = match stack(nav).filter(x => x.name == "observation" or x.name == "photo" or x.name == "identify" or x.name == "edit").at(-1) { case some(x) => x.params.rkey, case none => "" }
+  derive obsDid = match stack(nav).filter(x => x.name == "observation" or x.name == "photo" or x.name == "identify" or x.name == "edit" or x.name == "duplicate").at(-1) { case some(x) => x.params.did, case none => "" }
+  derive obsRkey = match stack(nav).filter(x => x.name == "observation" or x.name == "photo" or x.name == "identify" or x.name == "edit" or x.name == "duplicate").at(-1) { case some(x) => x.params.rkey, case none => "" }
   derive profileDid = match stack(nav).filter(x => x.name == "profile").at(-1) { case some(x) => x.params.did, case none => "" }
   derive taxonKingdom = match stack(nav).filter(x => x.name == "taxon" or x.name == "taxonRef").at(-1) { case some(x) => x.params.kingdom, case none => "" }
   derive taxonName = match stack(nav).filter(x => x.name == "taxon" or x.name == "taxonRef").at(-1) { case some(x) => x.params.name, case none => "" }
@@ -1116,7 +1118,7 @@ component App
     showPicker("new-photos")
   action addPhotos(files: Picked[])
     newPhotos = newPhotos.concat(files.map(f => f.path))
-    if top(nav).name == "edit"
+    if top(nav).name == "edit" or top(nav).name == "duplicate"
       editOrder = editOrder.concat(files.map(f => f.path))
   action removePhoto(path: string)
     newPhotos = newPhotos.filter(p => p != path)
@@ -1195,7 +1197,37 @@ component App
     newLicense = v
   action saveNew
     if canSave
-      send created = createObservation(newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown, newCrosspost)
+      send created = createObservation(newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown, newCrosspost, "", newPhotos)
+  // A new observation of another organism in your own observation's photos: the
+  // same photos, time and place, and its own species, count, notes and links.
+  action openDuplicate
+    newPhotos = []
+    newDate = detail.day
+    newTime = detail.time
+    newPlaced = detail.hasLocation
+    newLat = detail.latitude
+    newLng = detail.longitude
+    newUncertainty = detail.uncertaintyMeters
+    newTaxonQuery = ""
+    newTaxonName = ""
+    newTaxonRank = ""
+    newTaxonKingdom = ""
+    newTaxonLabel = ""
+    newNotes = ""
+    newLicense = ""
+    newEndDate = detail.endDay
+    newQuantity = ""
+    newQuantityType = "individuals"
+    newZone = ""
+    newTaxonTyped = false
+    newLinks = []
+    newLinkDraft = ""
+    newCrosspostTouched = false
+    editOrder = detail.photos.map(p => `kept:${p.index}`)
+    nav = push(nav, path("duplicate", detail.did, detail.rkey))
+  action saveDuplicate
+    if canSave
+      send created = createObservation(newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown, newCrosspost, detail.uri, editOrder)
   // Your own observation's form, filled in with what it says now.
   action openEdit
     newPhotos = []
@@ -1244,7 +1276,7 @@ component App
   action afterCreate
     match created
       case some(r)
-        if r.ok and top(nav).name == "new"
+        if r.ok and (top(nav).name == "new" or top(nav).name == "duplicate")
           let closed = back(nav)
           nav = go(closed, path("observation", r.did, r.rkey))
           newPhotos = []
@@ -1362,7 +1394,7 @@ component App
                       text titleOf(detail.obs, sciFirst) role="heading" aria-level=2 testId="detail-title"
                     ObservationDetail(d=detail, now=now, offset=offset, scrollId=`detail-${e.id}`, openExternal=openExternal,
                       signedIn=account.signedIn, toggleLike=toggleLike, likeBusy=pending(liked), likeError=likeError,
-                      openIdentify=openIdentify, canAgree=canAgree, agree=agree, agreeBusy=pending(agreed), agreeError=agreeError, withdrawError=withdrawError, removeError=removeError, edit=openEdit,
+                      openIdentify=openIdentify, canAgree=canAgree, agree=agree, agreeBusy=pending(agreed), agreeError=agreeError, withdrawError=withdrawError, removeError=removeError, edit=openEdit, duplicate=openDuplicate,
                       commentDraft=commentDraft, editComment=editComment, postComment=postComment, commentBusy=pending(commented), commentError=commentError,
                       inatLinked=inat.linked, crosspost=crosspostShown, postToInat=postToInat, crosspostBusy=pending(crossposted), crosspostError=crosspostError)
                   else if detail.missing and not pending(detail) and detail.did == e.params.did and detail.rkey == e.params.rkey
@@ -1618,12 +1650,12 @@ component App
                     if liveGuesses.length == 0
                       text (livePath == "" ? "Point the camera at what you see." : (pending(liveGuesses) ? "Looking…" : "Nothing recognised yet.")) color="-exact-secondary-label" testId="live-hint"
 
-              if e.name == "new" or e.name == "edit" or e.name == "batchPhoto"
+              if e.name == "new" or e.name == "edit" or e.name == "duplicate" or e.name == "batchPhoto"
                 // A pushed screen, not a sheet: Exact's web sheet grows with its content instead
                 // of scrolling, which would put Save off a short window. Back cancels.
                 column navigationKey=`${e.id}` navigationScroll="new-form" position="absolute" inset=0
                   header display="flex" flex-wrap="wrap" align-items="center" gap=8 padding="8px 16px"
-                    text (e.name == "edit" ? "Edit Observation" : (e.name == "batchPhoto" ? "Batch Photo" : "New Observation")) role="heading" aria-level=2 flex=1
+                    text (e.name == "edit" ? "Edit Observation" : (e.name == "duplicate" ? "Duplicate Observation" : (e.name == "batchPhoto" ? "Batch Photo" : "New Observation"))) role="heading" aria-level=2 flex=1
                     if e.name == "batchPhoto"
                       button press=doneBatchPhoto buttonStyle="bordered-prominent" disabled=(not canDoneBatchPhoto) testId="batch-photo-done"
                         text "Done"
@@ -1633,8 +1665,11 @@ component App
                     if e.name == "new"
                       button press=saveNew buttonStyle="bordered-prominent" disabled=(not canSave) testId="new-save"
                         text (pending(created) ? "Saving…" : "Save")
+                    if e.name == "duplicate"
+                      button press=saveDuplicate buttonStyle="bordered-prominent" disabled=(not canSave) testId="duplicate-save"
+                        text (pending(created) ? "Saving…" : "Save")
                   list id="new-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                    if e.name == "new" and createError != "" and not pending(created)
+                    if (e.name == "new" or e.name == "duplicate") and createError != "" and not pending(created)
                       section
                         row
                           text createError color="-exact-system-red" flex=1 min-width=0 testId="new-error"
@@ -1656,7 +1691,7 @@ component App
                       section
                         header
                           text "Photos"
-                        if e.name == "edit" and editPhotos.length > 0
+                        if (e.name == "edit" or e.name == "duplicate") and editPhotos.length > 0
                           row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
                             for p, n in editPhotos key=p.key
                               column gap=4 align-items="center" testId=`edit-photo-item-${n}`
@@ -1672,7 +1707,7 @@ component App
                                       image "symbol:back"
                                     button press=moveEditPhoto(n) disabled=(n == editPhotos.length - 1) aria-label=`Move photo ${n + 1} later` testId=`edit-photo-later-${n}`
                                       image "symbol:forward-chevron"
-                        if e.name != "edit" and newFacts.length > 0
+                        if e.name != "edit" and e.name != "duplicate" and newFacts.length > 0
                           row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
                             for f, n in newFacts key=f.path
                               button press=removePhoto(f.path) aria-label=`Remove photo ${n + 1}` appearance="none" testId=`new-photo-${n}`
@@ -1683,10 +1718,10 @@ component App
                                     image "symbol:photo" color="-exact-secondary-label"
                         row
                           button press=choosePhotos testId="new-add-photos"
-                            text (newPhotos.length > 0 or (e.name == "edit" and editPhotos.length > 0) ? "Add More Photos" : "Add Photos")
+                            text (newPhotos.length > 0 or ((e.name == "edit" or e.name == "duplicate") and editPhotos.length > 0) ? "Add More Photos" : "Add Photos")
                           input type="file" accept="image/*" multiple=true id="new-photos" testId="new-photos" display="none" change=addPhotos
                         footer
-                          text (pending(newFacts) ? "Reading your photos…" : (newPhotos.length > 0 or (e.name == "edit" and editPhotos.length > 0) ? "Tap a photo to remove it." : (e.name == "edit" ? "" : "The first photo’s date and place fill in below."))) testId="new-photos-note"
+                          text (pending(newFacts) ? "Reading your photos…" : (e.name == "duplicate" and editPhotos.length > 0 ? "Shared with the observation you duplicated, not copied. Tap a photo to leave it out." : (newPhotos.length > 0 or (e.name == "edit" and editPhotos.length > 0) ? "Tap a photo to remove it." : (e.name == "edit" or e.name == "duplicate" ? "" : "The first photo’s date and place fill in below.")))) testId="new-photos-note"
                     section
                       header
                         text "Species"
@@ -1806,7 +1841,7 @@ component App
                         footer
                           text (linkProblem != "" ? linkProblem : (newLinks.length >= 10 ? "At most 10 links." : "The same sighting on another site: an https:// or at:// link."))
                             color=(linkProblem != "" ? "-exact-system-red" : "-exact-secondary-label") testId="new-link-note"
-                    if inat.linked and e.name == "new"
+                    if inat.linked and (e.name == "new" or e.name == "duplicate")
                       section
                         row
                           text "Also post to iNaturalist" flex=1 min-width=0
@@ -1816,7 +1851,7 @@ component App
                         header
                           text "License"
                         row flex-wrap="wrap" gap=8
-                          text (e.name == "edit" ? "Photos you add" : "Photos and record") flex=1
+                          text (e.name == "edit" or e.name == "duplicate" ? "Photos you add" : "Photos and record") flex=1
                           select value=newLicenseShown change=pickNewLicense aria-label="License" testId="new-license"
                             option "None" value=""
                             for l in licenses key=l.value
@@ -2492,6 +2527,7 @@ component ObservationDetail
     withdrawError: string
     removeError: string
     edit: action
+    duplicate: action
     commentDraft: string
     editComment: action
     postComment: action
@@ -2649,6 +2685,8 @@ component ObservationDetail
                 if d.mine
                   button press=edit testId="edit-observation"
                     text "Edit Observation"
+                  button press=duplicate testId="duplicate-observation"
+                    text "Duplicate Observation"
                   button commandfor="delete-observation" command="show-modal" destructive=true testId="delete-observation"
                     text "Delete Observation"
               if removeError != ""

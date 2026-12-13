@@ -5,6 +5,7 @@ import {
   closeLoginModal,
   openUploadModal,
   openEditModal,
+  openDuplicateModal,
   closeUploadModal,
   openDeleteConfirm,
   closeDeleteConfirm,
@@ -116,6 +117,38 @@ describe("uiSlice", () => {
       store.dispatch(openUploadModal());
 
       expect(store.getState().ui.editingObservation).toBeNull();
+    });
+
+    it("opens duplicate modal with occurrence, not as an edit", () => {
+      const store = makeStore();
+      store.dispatch(openEditModal(mockOccurrence));
+      store.dispatch(openDuplicateModal(mockOccurrence));
+
+      const state = store.getState().ui;
+      expect(state.uploadModalOpen).toBe(true);
+      expect(state.duplicatingObservation).toEqual(mockOccurrence);
+      expect(state.editingObservation).toBeNull();
+    });
+
+    it("clears duplicating occurrence when opening to edit or for new upload", () => {
+      const store = makeStore();
+      store.dispatch(openDuplicateModal(mockOccurrence));
+      store.dispatch(openEditModal(mockOccurrence));
+      expect(store.getState().ui.duplicatingObservation).toBeNull();
+
+      store.dispatch(openDuplicateModal(mockOccurrence));
+      store.dispatch(openUploadModal());
+      expect(store.getState().ui.duplicatingObservation).toBeNull();
+    });
+
+    it("closes upload modal and clears duplicating occurrence", () => {
+      const store = makeStore();
+      store.dispatch(openDuplicateModal(mockOccurrence));
+      store.dispatch(closeUploadModal());
+
+      const state = store.getState().ui;
+      expect(state.uploadModalOpen).toBe(false);
+      expect(state.duplicatingObservation).toBeNull();
     });
 
     it("closes upload modal and clears editing occurrence", () => {

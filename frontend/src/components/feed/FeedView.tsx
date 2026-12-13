@@ -5,7 +5,7 @@ import TableRowsIcon from "@mui/icons-material/TableRows";
 import { useAppDispatch } from "../../store";
 import { usePageTitle } from "../../hooks/usePageTitle";
 import { useFeed } from "../../lib/query/hooks";
-import { openEditModal, openDeleteConfirm } from "../../store/uiSlice";
+import { openEditModal, openDuplicateModal, openDeleteConfirm } from "../../store/uiSlice";
 import type { FeedTab, Occurrence } from "../../services/types";
 import { FeedItem } from "./FeedItem";
 import { FeedSkeletonList } from "./FeedItemSkeleton";
@@ -47,6 +47,13 @@ export function FeedView({ tab = "home" }: FeedViewProps) {
   const handleEdit = useCallback(
     (occurrence: Occurrence) => {
       dispatch(openEditModal(occurrence));
+    },
+    [dispatch],
+  );
+
+  const handleDuplicate = useCallback(
+    (occurrence: Occurrence) => {
+      dispatch(openDuplicateModal(occurrence));
     },
     [dispatch],
   );
@@ -169,6 +176,7 @@ export function FeedView({ tab = "home" }: FeedViewProps) {
                     key={obs.uri}
                     observation={obs}
                     onEdit={handleEdit}
+                    onDuplicate={handleDuplicate}
                     onDelete={handleDelete}
                   />
                 ))}

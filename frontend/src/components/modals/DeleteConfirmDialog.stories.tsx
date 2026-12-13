@@ -18,6 +18,7 @@ const baseUiState = {
   loginModalOpen: false,
   uploadModalOpen: false,
   editingObservation: null,
+  duplicatingObservation: null,
   toasts: [],
   currentLocation: null,
   themeMode: "dark" as const,

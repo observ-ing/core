@@ -34,6 +34,9 @@ interface UIState {
   loginModalOpen: boolean;
   uploadModalOpen: boolean;
   editingObservation: Occurrence | null;
+  // One of the user's own observations that the upload modal is drafting a
+  // duplicate of: a new observation sharing its photos, time and place.
+  duplicatingObservation: Occurrence | null;
   deleteConfirmObservation: Occurrence | null;
   // AT URI of an observation whose delete is in progress / just completed. The
   // detail query is disabled for it so it doesn't refetch the now-removed row
@@ -51,6 +54,7 @@ const initialState: UIState = {
   loginModalOpen: false,
   uploadModalOpen: false,
   editingObservation: null,
+  duplicatingObservation: null,
   deleteConfirmObservation: null,
   deletingObservationUri: null,
   toasts: [],
@@ -72,14 +76,22 @@ const uiSlice = createSlice({
     openUploadModal: (state) => {
       state.uploadModalOpen = true;
       state.editingObservation = null;
+      state.duplicatingObservation = null;
     },
     openEditModal: (state, action: PayloadAction<Occurrence>) => {
       state.uploadModalOpen = true;
       state.editingObservation = action.payload;
+      state.duplicatingObservation = null;
+    },
+    openDuplicateModal: (state, action: PayloadAction<Occurrence>) => {
+      state.uploadModalOpen = true;
+      state.editingObservation = null;
+      state.duplicatingObservation = action.payload;
     },
     closeUploadModal: (state) => {
       state.uploadModalOpen = false;
       state.editingObservation = null;
+      state.duplicatingObservation = null;
     },
     openDeleteConfirm: (state, action: PayloadAction<Occurrence>) => {
       state.deleteConfirmObservation = action.payload;
@@ -125,6 +137,7 @@ export const {
   closeLoginModal,
   openUploadModal,
   openEditModal,
+  openDuplicateModal,
   closeUploadModal,
   openDeleteConfirm,
   closeDeleteConfirm,
