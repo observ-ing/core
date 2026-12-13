@@ -40,6 +40,8 @@ async function proxy(req: Request): Promise<Response> {
 
 // Recorded responses, by the request that asked for them (record.ts).
 const RECORDED = recorded as Record<string, unknown>;
+// An empty last page, for a feed read past what was recorded.
+const END = { occurrences: [], cursor: null };
 const PLACEHOLDERS = ['amanita', 'cardinal', 'fern', 'monarch', 'oak', 'redeft'];
 // A recorded photo's URL names its blob CID: answer with a placeholder PNG
 // picked from it, so tests run offline and on hosts with no JPEG decoder.
@@ -371,16 +373,22 @@ const fixtures: Record<string, (req: Request & { params: Record<string, string> 
     if (c?.status === 'pending') crossposts.set(uri, { status: 'synced', inatUrl: 'https://www.inaturalist.org/observations/1' });
     return Response.json({ status: c?.status ?? null, lastError: null, inatUrl: c?.inatUrl ?? null }, { headers: CORS });
   },
-  // The home feed needs a session; its rows stand in from Explore's first recorded
-  // page, after what this person made here, newest first, as the appview lists them.
+  // The home feed needs a session; its rows stand in from Explore's recorded pages,
+  // the first after what this person made here, newest first, as the appview lists them.
   '/api/feeds/home': (req) => {
     if (!signedIn(req)) return Response.json({ error: 'Not signed in' }, { status: 401, headers: CORS });
+    const url = new URL(req.url);
+    const cursor = url.searchParams.get('cursor');
+    if (cursor) return Response.json(RECORDED[fixtureKey(new URL(`/api/feeds/explore?cursor=${encodeURIComponent(cursor)}&limit=20`, url))] ?? END, { headers: CORS });
     const page = RECORDED['/api/feeds/explore?limit=20'] as { occurrences: unknown[] };
     const made = [...createdOnes].reverse().map(([uri, r]) => createdDetail(uri, r).occurrence);
     return Response.json({ ...page, occurrences: [...made, ...page.occurrences] }, { headers: CORS });
   },
   '/api/*': (req) => {
-    const key = fixtureKey(new URL(req.url));
+    const url = new URL(req.url);
+    const key = fixtureKey(url);
+    // A feed read past its recorded pages ends there.
+    if (!(key in RECORDED) && url.pathname.startsWith('/api/feeds/') && url.searchParams.has('cursor')) return Response.json(END, { headers: CORS });
     // A taxon search nothing was recorded for finds nothing, as the appview's does.
     if (!(key in RECORDED) && key.startsWith('/api/taxa/search?')) return Response.json({ results: [] }, { headers: CORS });
     if (!(key in RECORDED)) {

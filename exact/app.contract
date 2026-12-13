@@ -7,7 +7,7 @@
 use MapMarker, MapCamera from "@exact/maps"
 use getCurrentPosition, GeolocationPosition from "@exact/geolocation"
 use getUserMedia, stopTrack, MediaStream, MediaStreamTrack from "@exact/media-capture"
-use takePhoto, Photo as CameraPhoto from "@exact/camera"
+use takePhoto, takePhotoWithCameraApp, Photo as CameraPhoto from "@exact/camera"
 use EmptyState from "exact:content"
 
 routes nav
@@ -68,6 +68,10 @@ shape Observation
   uncertaintyText: string
   quantity: string
   issues: string
+
+// The host the app runs on: Android's add button floats, as Material's does.
+shape Page
+  platform: string
 
 shape Feed
   items: Observation[]
@@ -254,6 +258,8 @@ shape Suggestion
   above: string
   // The matched taxon's picture, or "".
   photo: string
+  // The photo the model looked at.
+  forPhoto: string
 
 shape Created
   ok: bool
@@ -612,7 +618,12 @@ component App
   mutation licensed as shape Reply refreshes prefs
   mutation nameOrdered as shape Reply refreshes prefs
   resource newFacts = describePhotos(newPhotos) as shape PhotoFact[] else empty()
+  // Until describePhotos answers for these photos, its answer is the last one, another form's:
+  // keep only the facts of photos this form has.
+  derive photoFacts = newFacts.filter(f => newPhotos.includes(f.path))
   resource newSuggestions = suggestSpecies(firstPhoto, newLatShown, newLngShown, newHasPlace) as shape Suggestion[] else empty()
+  // As photoFacts: until suggestSpecies answers for this photo, its answer is another's.
+  derive photoSuggestions = newSuggestions.filter(sg => sg.forPhoto == firstPhoto)
   resource newFound = searchTaxa(newTaxonQuery) as shape TaxonRow[] else empty()
   mutation located as shape GeolocationPosition then arrivedHere
   mutation created as shape Created refreshes feed, home then afterCreate
@@ -642,6 +653,13 @@ component App
   mutation cameraOpened as shape MediaStream then cameraArmed
   mutation cameraStopped as shape MediaStreamTrack
   mutation shot as shape CameraPhoto then shotTaken
+  // A photo from the phone's own camera app, for a new observation.
+  mutation snapped as shape CameraPhoto then snapArrived
+  resource page = exactPage() as shape Page
+  // Android's add button floats, Material's own (modules/android); elsewhere it is the header's.
+  derive floatingAdd = page.platform == "android"
+  // The camera app is a phone's: on a computer it would be one more file picker.
+  derive canSnap = page.platform == "ios" or page.platform == "android"
   // Uploads go out on their own while there's something waiting; a live camera looks every few seconds.
   task dismissToast when toast != "" key=toast
     after(3000, hideToast)
@@ -679,8 +697,8 @@ component App
   derive notesError = pending(notes) ? "" : match failure(notes) { case some(f) => problem(f.code, "your notifications"), case none => "" }
   derive licenses = [Choice(value="https://creativecommons.org/publicdomain/zero/1.0/", label="CC0 (Public Domain)"), Choice(value="https://creativecommons.org/licenses/by/4.0/", label="CC BY (Attribution)"), Choice(value="https://creativecommons.org/licenses/by-nc/4.0/", label="CC BY-NC (Attribution, Non-Commercial)"), Choice(value="https://creativecommons.org/licenses/by-sa/4.0/", label="CC BY-SA (Attribution, Share-Alike)"), Choice(value="https://creativecommons.org/licenses/by-nc-sa/4.0/", label="CC BY-NC-SA (Attribution, Non-Commercial, Share-Alike)")]
   derive firstPhoto = match first(newPhotos) { case some(p) => p, case none => "" }
-  derive photoTakenAt = match first(newFacts) { case some(f) => f.takenAt, case none => "" }
-  derive photoPlace = first(newFacts.filter(f => f.hasPlace))
+  derive photoTakenAt = match first(photoFacts) { case some(f) => f.takenAt, case none => "" }
+  derive photoPlace = first(photoFacts.filter(f => f.hasPlace))
   derive photoHasPlace = match photoPlace { case some(f) => true, case none => false }
   // The photo's "YYYY-MM-DDTHH:mm" until the person sets the day or the time.
   derive newDayShown = newDate != "" ? newDate : photoTakenAt.slice(0, 10)
@@ -696,7 +714,7 @@ component App
   // A send the runner refused (an overrun, say) answers nothing: say so, or the form goes back to Save without a word.
   derive createError = match failure(created) { case some(f) => "The observation wasn’t saved. Try again.", case none => match created { case some(r) => r.error, case none => "" } }
   derive endBeforeStart = newEndDate != "" and newEndDate < newDayShown
-  derive photoOffset = match first(newFacts) { case some(f) => f.offset, case none => "" }
+  derive photoOffset = match first(photoFacts) { case some(f) => f.offset, case none => "" }
   // The photo's offset goes with the photo's clock: a date set by hand is this device's.
   derive newZoneShown = newZone != "" ? newZone : (newDate == "" and newTime == "" and photoOffset != "" ? photoOffset : "local")
   derive newZoneSent = newZoneShown == "local" ? "" : newZoneShown
@@ -710,7 +728,7 @@ component App
   derive canSave = newHasPlace and not endBeforeStart and not needsKingdom and not pending(created) and not pending(newFacts)
   derive canUpdate = newHasPlace and not endBeforeStart and not needsKingdom and not pending(updated) and not pending(newFacts)
   derive updateError = match failure(updated) { case some(f) => "Your changes weren’t saved. Try again.", case none => match updated { case some(r) => r.error, case none => "" } }
-  derive editPhotos = editOrder.map(k => editPhotoOf(k, detail.photos, newFacts))
+  derive editPhotos = editOrder.map(k => editPhotoOf(k, detail.photos, photoFacts))
   derive newCrosspost = inat.linked and (newCrosspostTouched ? newCrosspostOn : inat.crosspost)
   derive batchCrosspost = inat.linked and (batchCrosspostTouched ? batchCrosspostOn : inat.crosspost)
   derive inatError = pending(inatLinked) ? "" : match inatLinked { case some(r) => r.error, case none => "" }
@@ -752,8 +770,10 @@ component App
 
   action reloadFeed
     refresh feed
-  action moreFeed
-    feedPages = feedPages + 1
+  // The marker after the feed's grid came into reach: read the next page.
+  action nearFeedEnd(entry: IntersectionObserverEntry)
+    if entry.isIntersecting and feed.more and not pending(feed)
+      feedPages = feedPages + 1
   action toggleExploreView
     exploreView = exploreView == "table" ? "grid" : "table"
   action toggleFilters
@@ -825,8 +845,9 @@ component App
       send signedOut = signOut()
   action reloadHome
     refresh home
-  action moreHome
-    homePages = homePages + 1
+  action nearHomeEnd(entry: IntersectionObserverEntry)
+    if entry.isIntersecting and home.more and not pending(home)
+      homePages = homePages + 1
 
   // A write needs a session: signed out, each one opens Account instead.
   action toggleLike
@@ -1113,6 +1134,36 @@ component App
       newLinkDraft = ""
       newCrosspostTouched = false
       nav = push(nav, "/new")
+  // The add menu: a photo from the camera app, chosen photos, or none.
+  action snapNew
+    if not account.signedIn
+      nav = select(nav, "account")
+    else if not pending(snapped)
+      send snapped = takePhotoWithCameraApp(facingMode="environment")
+  action snapArrived
+    match snapped
+      case some(p)
+        newWithPaths([p.path])
+      case none
+        newPhotos = newPhotos
+  action chooseNew(input: string)
+    if not account.signedIn
+      nav = select(nav, "account")
+    else
+      showPicker(input)
+  action pickedNew(files: Picked[])
+    newWithPaths(files.map(f => f.path))
+  // Android's add menu (modules/android) names the item chosen.
+  action addChosen(prefix: string, item: string)
+    if item == "camera"
+      snapNew()
+    else if item == "photos"
+      chooseNew(`${prefix}-add-input`)
+    else
+      openNew()
+  action newWithPaths(paths: string[])
+    openNew()
+    newPhotos = paths
   action choosePhotos
     showPicker("new-photos")
   action addPhotos(files: Picked[])
@@ -1278,8 +1329,9 @@ component App
                       image "symbol:notifications"
                       if unread.count > 0
                         text `${unread.count}` font-variant-numeric="tabular-nums"
-                    button press=openNew aria-label="New observation" testId="new-observation"
-                      image "symbol:add"
+                    if not floatingAdd
+                      button popovertarget="explore-add" aria-label="New observation" testId="new-observation"
+                        image "symbol:add"
                     button press=openSearch aria-label="Search taxa" testId="open-search"
                       image "symbol:search"
                     button press=toggleExploreView aria-label=(exploreView == "table" ? "Show as Grid" : "Show as Table") testId="toggle-view"
@@ -1351,10 +1403,17 @@ component App
                           ObservationTable(items=feed.items)
                         else
                           ObservationGrid(items=feed.items, now=now, prefix="obs", showObserver=true)
-                        if feed.more
-                          row justify-content="center"
-                            button press=moreFeed disabled=pending(feed) testId="more"
-                              text (pending(feed) ? "Loading…" : "Show More")
+                        // Reaching this reads the next page. It mounts again after each page, so
+                        // it asks again while still in reach.
+                        if feed.more and not pending(feed)
+                          view intersect=nearFeedEnd intersect-margin="0px 0px 800px 0px" height=1 testId="feed-end"
+                        if pending(feed)
+                          row justify-content="center" padding=12
+                            progress aria-label="Loading more" testId="feed-more-loading"
+                  if page.platform == "android"
+                    observing-add-menu camera=(canSnap ? "true" : "false") message=addChosen("explore") testId="new-observation"
+                      position="absolute" right=0 bottom=0 width=320 height=360
+                  AddMenu(prefix="explore", camera=canSnap, snap=snapNew, choose=chooseNew, picked=pickedNew, blank=openNew)
 
               if e.name == "observation"
                 column navigationKey=`${e.id}` navigationScroll=`detail-${e.id}` position="absolute" inset=0
@@ -1482,8 +1541,9 @@ component App
                         image "symbol:camera"
                       button press=openBatch aria-label="Batch upload" testId="home-batch"
                         image "symbol:layers"
-                      button press=openNew aria-label="New observation" testId="home-new-observation"
-                        image "symbol:add"
+                      if not floatingAdd
+                        button popovertarget="home-add" aria-label="New observation" testId="home-new-observation"
+                          image "symbol:add"
                   if not account.signedIn and not pending(account) and queue.length == 0 and sendNote == ""
                     EmptyState(symbol="symbol:home", title="Your Home Feed", message="Sign in to see everyone’s newest observations, post your own and use Live ID.")
                       button press=goAccount buttonStyle="filled" testId="home-sign-in"
@@ -1539,10 +1599,16 @@ component App
                                     text "Try Again"
                           else
                             ObservationGrid(items=home.items, now=now, prefix="home", showObserver=true)
-                            if home.more
-                              row justify-content="center"
-                                button press=moreHome disabled=pending(home) testId="more-home"
-                                  text (pending(home) ? "Loading…" : "Show More")
+                            if home.more and not pending(home)
+                              view intersect=nearHomeEnd intersect-margin="0px 0px 800px 0px" height=1 testId="home-end"
+                            if pending(home)
+                              row justify-content="center" padding=12
+                                progress aria-label="Loading more" testId="home-more-loading"
+                  if account.signedIn
+                    if page.platform == "android"
+                      observing-add-menu camera=(canSnap ? "true" : "false") message=addChosen("home") testId="home-new-observation"
+                        position="absolute" right=0 bottom=0 width=320 height=360
+                    AddMenu(prefix="home", camera=canSnap, snap=snapNew, choose=chooseNew, picked=pickedNew, blank=openNew)
 
               if e.name == "batch"
                 column navigationKey=`${e.id}` navigationScroll="batch-list" position="absolute" inset=0
@@ -1647,7 +1713,7 @@ component App
                       section
                         header
                           text "Photo"
-                        for f in newFacts key=f.path
+                        for f in photoFacts key=f.path
                           row padding-top=8 padding-bottom=8
                             if f.thumb != ""
                               image f.thumb alt="" width="6rem" height="6rem" object-fit="cover" border-radius=8
@@ -1673,9 +1739,9 @@ component App
                                       image "symbol:back"
                                     button press=moveEditPhoto(n) disabled=(n == editPhotos.length - 1) aria-label=`Move photo ${n + 1} later` testId=`edit-photo-later-${n}`
                                       image "symbol:forward-chevron"
-                        if e.name != "edit" and newFacts.length > 0
+                        if e.name != "edit" and photoFacts.length > 0
                           row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
-                            for f, n in newFacts key=f.path
+                            for f, n in photoFacts key=f.path
                               button press=removePhoto(f.path) aria-label=`Remove photo ${n + 1}` appearance="none" testId=`new-photo-${n}`
                                 if f.thumb != ""
                                   image f.thumb width=72 height=72 object-fit="cover" border-radius=8
@@ -1712,7 +1778,7 @@ component App
                               for r in ranks key=r
                                 option capitalized(r) value=r
                       else
-                        for sg, n in newSuggestions key=sg.scientificName
+                        for sg, n in photoSuggestions key=sg.scientificName
                           if sg.above != ""
                             text sg.above font="-exact-footnote" color="-exact-secondary-label" testId="suggestion-species-label"
                           row press=pickTaxon(sg.scientificName, sg.rank, sg.kingdom, bothNames(sg.commonName, sg.scientificName, sciFirst))
@@ -1734,7 +1800,7 @@ component App
                           row press=useTypedName role="button" tabindex=0 testId="new-taxon-typed"
                             text `Use “${newTaxonQuery.trim()}” as typed` color="-exact-link" flex=1 min-width=0
                       footer
-                        text (needsKingdom ? "A name that isn’t in the taxonomy needs its kingdom." : newTaxonName != "" ? "" : (pending(newSuggestions) ? "Looking at your photo…" : (newSuggestions.length > 0 ? "Suggestions from your first photo." : "Leave it empty if you don’t know: others can identify it.")))
+                        text (needsKingdom ? "A name that isn’t in the taxonomy needs its kingdom." : newTaxonName != "" ? "" : (pending(newSuggestions) ? "Looking at your photo…" : (photoSuggestions.length > 0 ? "Suggestions from your first photo." : "Leave it empty if you don’t know: others can identify it.")))
                     section
                       header
                         text "When"
@@ -2191,6 +2257,31 @@ component App
 
 // Observations as a grid of cards that fills the width: two across on a phone,
 // more on a wide window. Each card opens its observation.
+// What the add button offers: a photo from the camera app (on a phone), photos
+// from the library, or no photo. Each starts a new observation.
+component AddMenu
+  props
+    prefix: string
+    camera: bool
+    snap: action
+    choose: action
+    picked: action
+    blank: action
+  view
+    column
+      input type="file" accept="image/*" multiple=true id=`${prefix}-add-input` testId=`${prefix}-add-input` display="none" change=picked
+      column id=`${prefix}-add` popover="auto" role="menu"
+        if camera
+          button press=snap popovertarget=`${prefix}-add` popovertargetaction="hide" testId=`${prefix}-add-camera`
+            image "symbol:camera"
+            text "Take Photo"
+        button press=choose(`${prefix}-add-input`) popovertarget=`${prefix}-add` popovertargetaction="hide" testId=`${prefix}-add-photos`
+          image "symbol:photo"
+          text "Choose Photos"
+        button press=blank popovertarget=`${prefix}-add` popovertargetaction="hide" testId=`${prefix}-add-blank`
+          image "symbol:pencil"
+          text "No Photo"
+
 component ObservationGrid
   props
     items: Observation[]

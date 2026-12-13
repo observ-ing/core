@@ -294,6 +294,7 @@ async function suggest(
     fallback: false,
     above: '',
     photo: s.taxonMatch?.photoUrl ?? '',
+    forPhoto: path,
   }));
   const f = live ? null : body.fallback;
   if (!f) return species;
@@ -308,6 +309,7 @@ async function suggest(
     fallback: true,
     above: '',
     photo: f.taxonMatch?.photoUrl ?? '',
+    forPhoto: path,
   }, ...species.map((s, n) => (n === 0 ? { ...s, above: 'If you can tell which species:' } : s))];
 }
 

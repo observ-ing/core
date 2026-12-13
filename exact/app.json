@@ -7,7 +7,13 @@
         "applinks:observ.ing"
       ]
     },
-    "android": {},
+    "android": {
+      "maven": [
+        "androidx.compose.material3:material3:1.5.0",
+        "androidx.compose.material:material-icons-extended:1.7.8",
+        "androidx.activity:activity-compose:1.9.0"
+      ]
+    },
     "macos": {
       "minimumOS": "14.0",
       "window": {
@@ -40,6 +46,12 @@
       "server.ts"
     ]
   },
+  "modules": [
+    {
+      "tag": "observing-add-menu",
+      "hosts": ["android"]
+    }
+  ],
   "packages": {
     "@exact/maps": {
       "web": {

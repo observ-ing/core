@@ -65,13 +65,109 @@ test "a photo opens full size and closes"
   clock settle
   expect text "detail-title" == "Common Loon"
 
-test "Show More reads the next page by its cursor"
+// A phone's width: the first page's grid is taller than the screen, so its end is out of view.
+test "the feed reads the next page by its cursor when its end scrolls into view"
+  size 390x844
   epoch "2026-11-09T23:00:00Z"
   clock data
-  tap "more"
+  expect tree missing "obs-title-3mzubsjar4b22"
+  scroll "feed-end"
   clock data
   expect text "obs-title-3mzubsjar4b22" == "Elegant Tern"
   expect text "obs-title-3mzvx3lfxlr22" == "Unidentified"
+
+test "the home feed reads the next page when its end scrolls into view"
+  size 390x844
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  tap "tab-home"
+  clock data
+  expect tree missing "home-title-3mzubsjar4b22"
+  scroll "home-end"
+  clock data
+  expect text "home-title-3mzubsjar4b22" == "Elegant Tern"
+
+test "the add menu's No Photo opens an empty form"
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  tap "tab-explore"
+  clock data
+  tap "new-observation"
+  expect tree missing "explore-add-camera"
+  tap "explore-add-blank"
+  clock settle
+  expect tree missing "new-photo-0"
+  expect disabled "new-save"
+
+test "the add menu's Choose Photos starts the form with the picked photos"
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  tap "tab-home"
+  clock data
+  tap "home-new-observation"
+  tap "home-add-photos"
+  pick "home-add-input" "fixtures/photo-with-exif.jpg" "fixtures/oak-portrait.jpg"
+  clock data
+  clock settle
+  expect tree has "new-photo-0"
+  expect tree has "new-photo-1"
+  expect text "new-place" == "37.7700, -122.2800 (±12 m)"
+
+// The form lists what describePhotos answers; until it answers for these photos, the last
+// answer is another form's, which must not show here or fill in when and where.
+test "a new form shows only its own photos and suggestions while they are read"
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  tap "tab-home"
+  clock data
+  tap "home-new-observation"
+  tap "home-add-photos"
+  pick "home-add-input" "fixtures/photo-with-exif.jpg"
+  clock data
+  clock settle
+  expect text "new-place" == "37.7700, -122.2800 (±12 m)"
+  expect tree has "suggestion-0"
+  back
+  clock settle
+  tap "home-new-observation"
+  tap "home-add-photos"
+  pick "home-add-input" "fixtures/oak-portrait.jpg"
+  expect tree missing "new-place"
+  expect tree missing "suggestion-0"
+  expect disabled "new-save"
+  clock data
+  clock settle
+  expect tree has "new-photo-0"
+  expect tree missing "new-photo-1"
+  expect tree missing "new-place"
+
+test "signed out, the add menu opens Account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  tap "new-observation"
+  tap "explore-add-blank"
+  clock settle
+  expect tree has "handle"
 
 test "a kingdom filter narrows the feed"
   epoch "2026-11-09T23:00:00Z"
@@ -750,6 +846,7 @@ test "signed out, New Observation opens Account instead"
   epoch "2026-11-09T23:00:00Z"
   clock data
   tap "new-observation"
+  tap "explore-add-blank"
   clock settle
   expect tree has "handle"
 
@@ -765,6 +862,7 @@ test "a photo's EXIF fills in when and where, the model suggests, and it saves"
   tap "tab-explore"
   clock data
   tap "new-observation"
+  tap "explore-add-blank"
   clock settle
   expect disabled "new-save"
   tap "new-add-photos"
@@ -807,6 +905,7 @@ test "without a photo, a place on the map is enough to save"
   tap "tab-home"
   clock data
   tap "home-new-observation"
+  tap "home-add-blank"
   clock settle
   expect disabled "new-save"
   expect text "new-place-note" == "A place is required."
@@ -832,6 +931,7 @@ test "a new observation whose save fails says so"
   tap "tab-home"
   clock data
   tap "home-new-observation"
+  tap "home-add-blank"
   clock settle
   tap "new-place-on-map"
   fail source createObservation times 1
@@ -852,6 +952,7 @@ test "a new observation can span several days and count what was seen"
   tap "tab-home"
   clock data
   tap "home-new-observation"
+  tap "home-add-blank"
   clock settle
   tap "new-place-on-map"
   type "new-date" "2026-05-01"
@@ -879,6 +980,7 @@ test "a new observation takes a typed name, a time zone and links elsewhere"
   tap "tab-home"
   clock data
   tap "home-new-observation"
+  tap "home-add-blank"
   clock settle
   tap "new-place-on-map"
   type "new-taxon-search" "Gavia nova"
@@ -926,6 +1028,7 @@ test "the sheet shows a picked photo's preview, date, place and suggestions"
   tap "tab-explore"
   clock data
   tap "new-observation"
+  tap "explore-add-blank"
   clock settle
   tap "new-add-photos"
   pick "new-photos" "fixtures/photo-with-exif.jpg"
@@ -943,6 +1046,7 @@ test "when no species is confident, the sheet leads with the broader rank the mo
   tap "tab-explore"
   clock data
   tap "new-observation"
+  tap "explore-add-blank"
   clock settle
   tap "new-add-photos"
   pick "new-photos" "fixtures/oak-portrait.jpg"
@@ -1158,6 +1262,7 @@ test "with cross-posting on, a new observation goes to iNaturalist too"
   tap "tab-home"
   clock data
   tap "home-new-observation"
+  tap "home-add-blank"
   clock settle
   expect state newCrosspost == true
   tap "new-place-on-map"
