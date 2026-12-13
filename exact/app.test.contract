@@ -683,8 +683,8 @@ test "your own observation can be duplicated, sharing the photos it keeps"
   expect text "detail-title" == "Gavia"
   expect state detail.photos.length == 1
   expect state detail.photos.0.thumb == "http://127.0.0.1:8787/media/thumb/did:plc:fixturenaturalist/bafyedit1portrait"
-  // Keep the identification link fully visible for verify's final-screen check.
-  scroll "ident-0"
+  // Return to the top so the identification link isn't clipped by the tab bar.
+  scroll "detail-photo"
   clock settle
 
 test "the theme can be set, and it's kept"
