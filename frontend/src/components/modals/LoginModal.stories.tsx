@@ -16,6 +16,7 @@ type Story = StoryObj<typeof meta>;
 const baseUiState = {
   uploadModalOpen: false,
   editingObservation: null,
+  duplicatingObservation: null,
   deleteConfirmObservation: null,
   toasts: [],
   currentLocation: null,

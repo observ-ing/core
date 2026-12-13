@@ -27,7 +27,7 @@ import { useToast } from "../../hooks/useToast";
 import { useInatCrosspost } from "../../hooks/useInatCrosspost";
 import { useObservation } from "../../lib/query/hooks";
 import { useLike, useDeleteIdentification } from "../../lib/query/mutations";
-import { openDeleteConfirm, openEditModal } from "../../store/uiSlice";
+import { openDeleteConfirm, openDuplicateModal, openEditModal } from "../../store/uiSlice";
 import { checkAuth } from "../../store/authSlice";
 import { LikeButton } from "../common/LikeButton";
 import { IdentificationPanel } from "../identification/IdentificationPanel";
@@ -187,6 +187,9 @@ export function ObservationDetail() {
                 ? {
                     onEdit: () => {
                       dispatch(openEditModal(observation));
+                    },
+                    onDuplicate: () => {
+                      dispatch(openDuplicateModal(observation));
                     },
                     onDelete: () => {
                       dispatch(openDeleteConfirm(observation));

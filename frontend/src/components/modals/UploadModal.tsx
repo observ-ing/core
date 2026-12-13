@@ -87,7 +87,10 @@ const LocationPicker = lazy(() =>
   import("../map/LocationPicker").then((m) => ({ default: m.LocationPicker })),
 );
 
-/** A photo in the form: one already on the observation being edited, or one added here. */
+/**
+ * A photo in the form: one already on the observation being edited or
+ * duplicated, or one added here.
+ */
 type FormPhoto =
   | { kind: "existing"; key: string; url: string }
   | { kind: "new"; key: string; file: File; preview: string };
@@ -213,6 +216,7 @@ export function UploadModal() {
   const toast = useToast();
   const isOpen = useAppSelector((state) => state.ui.uploadModalOpen);
   const editingObservation = useAppSelector((state) => state.ui.editingObservation);
+  const duplicatingObservation = useAppSelector((state) => state.ui.duplicatingObservation);
   const prefs = useUserPreferences().data;
   const defaultLicense = prefs?.defaultLicense ?? null;
   const inatLogin = useInatAccount().data?.login;
@@ -222,6 +226,11 @@ export function UploadModal() {
   const currentUser = useAppSelector((state) => state.auth.user);
 
   const isEditMode = !!editingObservation;
+  // A new observation of another organism in one of the user's own
+  // observations' photos: it shares them, and the time and place, with it.
+  const isDuplicateMode = !isEditMode && !!duplicatingObservation;
+  // The observation the form starts from, whether editing or duplicating it.
+  const sourceObservation = editingObservation ?? duplicatingObservation;
   // Which external record, if any, cross-posting added to the one being edited.
   const crosspostStatus = useCrosspostStatus(editingObservation?.uri, isEditMode);
 
@@ -287,7 +296,7 @@ export function UploadModal() {
     setOrganismQuantityType(DEFAULT_ORGANISM_QUANTITY_TYPE);
     setExternalRecords([]);
     setOccurrenceRemarks("");
-    if (!editingObservation) {
+    if (!sourceObservation) {
       setLicense(defaultLicense ?? DEFAULT_LICENSE);
       if (currentLocation) {
         setLat(formatCoordinate(currentLocation.lat));
@@ -300,15 +309,11 @@ export function UploadModal() {
       return undefined;
     }
 
-    const existingName = editingObservation.effectiveTaxonomy?.scientificName || "";
-    const existingKingdom = editingObservation.effectiveTaxonomy?.kingdom || "";
-    setSpecies(existingName);
-    setKingdom(existingKingdom);
-    setMatchedTaxon(null);
-    setRank("");
-    if (editingObservation.eventDate) {
-      const parts = editingObservation.eventDate.split("/");
-      const start = parts[0] ?? editingObservation.eventDate;
+    // An edit and a duplicate both start from the observation's photos, time
+    // and place.
+    if (sourceObservation.eventDate) {
+      const parts = sourceObservation.eventDate.split("/");
+      const start = parts[0] ?? sourceObservation.eventDate;
       const end = parts[1];
       if (end) {
         setObservationDate(`${start.slice(0, 10)}T00:00`);
@@ -321,22 +326,38 @@ export function UploadModal() {
       // in local time; choosing another zone re-reads the same clock time in it.
       setUtcOffset(null);
     }
-    if (editingObservation.location) {
-      setLat(formatCoordinate(editingObservation.location.latitude));
-      setLng(formatCoordinate(editingObservation.location.longitude));
-      if (editingObservation.location.uncertaintyMeters) {
-        setUncertaintyMeters(editingObservation.location.uncertaintyMeters);
+    if (sourceObservation.location) {
+      setLat(formatCoordinate(sourceObservation.location.latitude));
+      setLng(formatCoordinate(sourceObservation.location.longitude));
+      if (sourceObservation.location.uncertaintyMeters) {
+        setUncertaintyMeters(sourceObservation.location.uncertaintyMeters);
       }
     }
     // Keyed by position too: the same photo added twice is two images with one
     // URL. Photos added here stay if this runs again while the form is open,
     // such as when the preferences finish loading.
-    const existingPhotos = (editingObservation.images || []).map((img, index): FormPhoto => ({
+    const existingPhotos = (sourceObservation.images || []).map((img, index): FormPhoto => ({
       kind: "existing",
       key: `existing-${index}-${img.url}`,
       url: img.url,
     }));
     setPhotos((prev) => [...existingPhotos, ...prev.filter((photo) => photo.kind === "new")]);
+
+    if (!editingObservation) {
+      // A duplicate is of another organism, so its taxon, count, notes and
+      // links to other platforms start blank. Its own new photos take the
+      // user's default license, as on any new observation.
+      setLicense(defaultLicense ?? DEFAULT_LICENSE);
+      setVisualIdImageUrl(sourceObservation.images[0]?.url ?? null);
+      return undefined;
+    }
+
+    const existingName = editingObservation.effectiveTaxonomy?.scientificName || "";
+    const existingKingdom = editingObservation.effectiveTaxonomy?.kingdom || "";
+    setSpecies(existingName);
+    setKingdom(existingKingdom);
+    setMatchedTaxon(null);
+    setRank("");
     if (editingObservation.organismQuantity) {
       setOrganismQuantity(editingObservation.organismQuantity);
       setOrganismQuantityType(
@@ -360,7 +381,7 @@ export function UploadModal() {
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [isOpen, currentLocation, editingObservation, defaultLicense]);
+  }, [isOpen, currentLocation, editingObservation, sourceObservation, defaultLicense]);
 
   const resetForm = () => {
     formGenerationRef.current += 1;
@@ -601,7 +622,12 @@ export function UploadModal() {
             scientificName: trimmedSpecies || undefined,
             kingdom: kingdom || undefined,
             rank: matchedTaxon?.rank ?? rank ?? undefined,
-            imageUrls: imageData.map((img) => `data:${img.mimeType};base64,${img.data}`),
+            // A duplicate's shared photos are already served; new ones aren't yet.
+            imageUrls: photos.flatMap((photo) => {
+              if (photo.kind === "existing") return [photo.url];
+              const img = imageData[newPhotos.indexOf(photo)];
+              return img ? [`data:${img.mimeType};base64,${img.data}`] : [];
+            }),
             license,
             organismQuantity: organismQuantity.trim() || undefined,
             organismQuantityType: organismQuantityType || undefined,
@@ -642,19 +668,20 @@ export function UploadModal() {
       ...(externalRecords.length > 0 ? { externalRecords } : {}),
       ...(occurrenceRemarks.trim() ? { occurrenceRemarks: occurrenceRemarks.trim() } : {}),
       // The form has no event-remarks input yet, but an edit that omits one
-      // deletes it — so carry through any written by another client.
-      ...(isEditMode && editingObservation?.eventRemarks
-        ? { eventRemarks: editingObservation.eventRemarks }
-        : {}),
+      // deletes it — so carry through any written by another client. A
+      // duplicate is of the same event, so it keeps them too.
+      ...(sourceObservation?.eventRemarks ? { eventRemarks: sourceObservation.eventRemarks } : {}),
       ...(imageData.length > 0 ? { images: imageData } : {}),
     };
 
+    // Existing photos are named by blob CID, the last segment of their URL.
+    const photoOrder = photos.map((photo) =>
+      photo.kind === "existing"
+        ? { retained: photo.url.split("/").at(-1) ?? "" }
+        : { new: newPhotos.indexOf(photo) },
+    );
+
     if (isEditMode && editingObservation) {
-      const photoOrder = photos.map((photo) =>
-        photo.kind === "existing"
-          ? { retained: photo.url.split("/").at(-1) ?? "" }
-          : { new: newPhotos.indexOf(photo) },
-      );
       // A server that predates `photoOrder` ignores it and reads a missing
       // `retainedBlobCids` as keeping no photos, so send both; one that knows
       // `photoOrder` ignores `retainedBlobCids`.
@@ -667,7 +694,13 @@ export function UploadModal() {
       );
     } else {
       submitObs.mutate(
-        { ...commonPayload, ...(offerCrosspost ? { crosspostToInaturalist: crosspost } : {}) },
+        {
+          ...commonPayload,
+          ...(offerCrosspost ? { crosspostToInaturalist: crosspost } : {}),
+          ...(isDuplicateMode && duplicatingObservation
+            ? { duplicateOf: duplicatingObservation.uri, photoOrder }
+            : {}),
+        },
         { onSuccess, onError },
       );
     }
@@ -723,9 +756,19 @@ export function UploadModal() {
   return (
     <>
       <ModalOverlay open={isOpen} onClose={handleRequestClose}>
-        <Typography variant="h5" sx={{ mb: 2 }}>
-          {isEditMode ? "Edit Observation" : "New Observation"}
+        <Typography variant="h5" sx={{ mb: isDuplicateMode ? 0.5 : 2 }}>
+          {isEditMode
+            ? "Edit Observation"
+            : isDuplicateMode
+              ? "Duplicate Observation"
+              : "New Observation"}
         </Typography>
+        {isDuplicateMode && (
+          <Typography variant="body2" sx={{ color: "text.secondary", mb: 2 }}>
+            A new observation of another organism in the same photos, at the same time and place.
+            The photos are shared, not copied.
+          </Typography>
+        )}
         <form onSubmit={handleSubmit}>
           <input
             type="file"

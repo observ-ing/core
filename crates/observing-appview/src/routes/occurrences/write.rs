@@ -93,6 +93,19 @@ pub struct CreateOccurrenceRequest {
     /// `externalRecords` already names an iNaturalist observation.
     #[ts(optional)]
     crosspost_to_inaturalist: Option<bool>,
+    /// AT URI of one of the caller's own occurrences that this one duplicates:
+    /// another organism in the same photos, seen at the same time and place.
+    /// The new record points at the source's existing media records rather
+    /// than uploading copies of them. Which of those photos it keeps, and
+    /// where `images` go among them, is `photoOrder`; without one, it keeps
+    /// all of them, followed by `images`.
+    #[ts(optional)]
+    duplicate_of: Option<String>,
+    /// The new occurrence's photos, in order: each entry is one of the
+    /// `duplicateOf` occurrence's photos, by blob CID, or one of `images`, by
+    /// index. Every entry of `images` must appear in it exactly once.
+    #[ts(optional)]
+    photo_order: Option<Vec<PhotoOrderEntry>>,
 }
 
 impl RemarkTexts for CreateOccurrenceRequest {
@@ -234,7 +247,9 @@ trait RemarkTexts {
 /// Uploads any images to the caller's PDS, writes the occurrence record (plus
 /// remark records for any notes), and, when `scientificName` is given, the
 /// observer's own identification. The occurrence shows up in feeds once the
-/// record reaches the firehose and is indexed.
+/// record reaches the firehose and is indexed. With `duplicateOf`, it shares
+/// photos with one of the caller's existing occurrences instead of copying
+/// them.
 #[utoipa::path(
     post,
     path = "/api/occurrences",
@@ -245,6 +260,8 @@ trait RemarkTexts {
         (status = 200, description = "The record was written to the caller's PDS", body = RecordCreatedResponse),
         (status = 400, description = "A field failed validation", body = ErrorResponse),
         (status = 401, description = "Not signed in, or the session expired", body = ErrorResponse),
+        (status = 403, description = "`duplicateOf` names someone else's occurrence", body = ErrorResponse),
+        (status = 404, description = "`duplicateOf` names an occurrence that isn't indexed", body = ErrorResponse),
     )
 )]
 pub async fn create_occurrence(
@@ -262,22 +279,49 @@ pub async fn create_occurrence(
         None => None,
     };
     let remark_texts = body.normalized_remarks()?;
+    let images = body.images.as_deref().unwrap_or(&[]);
+    if let Some(order) = &body.photo_order {
+        check_photo_order(order, images.len())?;
+    }
+    let duplicate_of = match &body.duplicate_of {
+        Some(uri) => Some(own_occurrence_uri(uri, &user.did, "duplicate")?),
+        None => {
+            let names_retained = body
+                .photo_order
+                .iter()
+                .flatten()
+                .any(|entry| matches!(entry, PhotoOrderEntry::Retained(_)));
+            if names_retained {
+                return Err(AppError::BadRequest(
+                    "Photo order names an existing photo, but duplicateOf is missing".into(),
+                ));
+            }
+            None
+        }
+    };
 
     // Restore OAuth session for AT Protocol operations
     let (agent, did_parsed) = auth::require_agent(&state.oauth_client, &user.did).await?;
+
+    // The photos of the occurrence being duplicated, which the new one may
+    // share: looked up before anything is uploaded, so a source that can't be
+    // read leaves nothing behind on the PDS.
+    let source_photos = match &duplicate_of {
+        Some(at_uri) => {
+            let (_, _, photos) = load_existing_photos(&state, &agent, &did_parsed, at_uri).await?;
+            photos
+        }
+        None => Vec::new(),
+    };
 
     // Upload blobs and create media records on the PDS. The DB row will be
     // populated by the ingester when the firehose commit arrives; the
     // ingester resolves media strong refs back into blob entries
     // for the `associated_media` column.
-    let (_blob_entries, media_refs) = upload_media_records(
-        &agent,
-        &user.did,
-        body.images.as_deref().unwrap_or(&[]),
-        license,
-    )
-    .await?;
-    let media_refs: Vec<StrongRef> = media_refs.into_iter().flatten().collect();
+    let (_blob_entries, new_media_refs) =
+        upload_media_records(&agent, &user.did, images, license).await?;
+    let media_refs =
+        duplicated_media_refs(source_photos, new_media_refs, body.photo_order.as_deref());
 
     // Remarks are written before the occurrence that references them (see
     // `remarks`), and each names the occurrence as its subject, so the
@@ -601,46 +645,17 @@ pub async fn update_occurrence(
         check_photo_order(order, new_images.len())?;
     }
 
-    // Parse AT URI and enforce ownership / collection match
-    let at_uri =
-        AtUri::from_str(&body.uri).map_err(|_| AppError::BadRequest("Invalid AT URI".into()))?;
-    if at_uri.authority().as_str() != user.did {
-        return Err(AppError::Forbidden(
-            "You can only edit your own records".into(),
-        ));
-    }
-    if at_uri
-        .collection()
-        .is_none_or(|c| c.as_str() != OccurrenceRecord::NSID)
-    {
-        return Err(AppError::BadRequest(
-            "URI does not reference an occurrence record".into(),
-        ));
-    }
+    let at_uri = own_occurrence_uri(&body.uri, &user.did, "edit")?;
 
     let (agent, did_parsed) = auth::require_agent(&state.oauth_client, &user.did).await?;
 
-    // Fetch the existing PDS record: the edit is applied on top of it, and its
+    // The existing PDS record: the edit is applied on top of it, and its
     // media strong refs are what retained photos point to. Its CID guards the
     // write below against a change made in the meantime.
-    let (existing_value, existing_cid) =
-        auth::get_at_record(&agent, did_parsed.clone(), &at_uri).await?;
-    let existing_media_refs = existing_media_refs(&existing_value);
-
-    // Load the local DB row: each of its photos names the media record it was
-    // resolved from, which maps retained blob CIDs to strong refs without a
-    // fetch per photo.
-    let existing_db_row = observing_db::occurrences::get(&state.pool, &body.uri)
-        .await?
-        .ok_or_else(|| AppError::NotFound("Occurrence not found".into()))?;
-    let existing_blobs = existing_db_row.blob_entries();
+    let (existing_value, existing_cid, existing_photos) =
+        load_existing_photos(&state, &agent, &did_parsed, &at_uri).await?;
 
     let retained_cids = body.retained_blob_cids.clone().unwrap_or_default();
-
-    let existing_photos = existing_photos(existing_media_refs, &existing_blobs, |uri| {
-        fetch_media_blob_cid(&agent, uri)
-    })
-    .await;
 
     // Upload new images, then place their strong refs among what was retained
     let (_new_blob_entries, new_media_refs) =
@@ -1066,6 +1081,56 @@ fn existing_media_refs(existing: &serde_json::Value) -> &[serde_json::Value] {
         .unwrap_or_default()
 }
 
+/// Parse `uri` as one of `user_did`'s own occurrences, for a request to
+/// `action` it: a request naming someone else's is refused.
+fn own_occurrence_uri(uri: &str, user_did: &str, action: &str) -> Result<AtUri, AppError> {
+    let at_uri = AtUri::from_str(uri).map_err(|_| AppError::BadRequest("Invalid AT URI".into()))?;
+    if at_uri.authority().as_str() != user_did {
+        return Err(AppError::Forbidden(format!(
+            "You can only {action} your own records"
+        )));
+    }
+    if at_uri
+        .collection()
+        .is_none_or(|c| c.as_str() != OccurrenceRecord::NSID)
+    {
+        return Err(AppError::BadRequest(
+            "URI does not reference an occurrence record".into(),
+        ));
+    }
+    Ok(at_uri)
+}
+
+/// Fetch one of the caller's occurrences from their PDS, with its CID, and
+/// pair the record's media refs with the blob CIDs of its indexed photos (see
+/// [`existing_photos`]). The indexed row's photos each name the media record
+/// they were resolved from, which maps blob CIDs to strong refs without a
+/// fetch per photo.
+async fn load_existing_photos(
+    state: &AppState,
+    agent: &AgentType,
+    did: &atrium_api::types::string::Did,
+    at_uri: &AtUri,
+) -> Result<
+    (
+        serde_json::Value,
+        Option<atrium_api::types::string::Cid>,
+        Vec<ExistingPhoto>,
+    ),
+    AppError,
+> {
+    let (value, cid) = auth::get_at_record(agent, did.clone(), at_uri).await?;
+    let row = observing_db::occurrences::get(&state.pool, at_uri.as_str())
+        .await?
+        .ok_or_else(|| AppError::NotFound("Occurrence not found".into()))?;
+    let indexed = row.blob_entries();
+    let photos = existing_photos(existing_media_refs(&value), &indexed, |uri| {
+        fetch_media_blob_cid(agent, uri)
+    })
+    .await;
+    Ok((value, cid, photos))
+}
+
 /// One of the existing record's media refs, with the blob CID of its photo
 /// when it could be found.
 struct ExistingPhoto {
@@ -1176,6 +1241,31 @@ fn edited_media_refs(
     }
     refs.extend(hidden.into_iter().map(|(_, strong_ref)| strong_ref));
     refs
+}
+
+/// The media refs a duplicate lists, in order: the source's photos that
+/// `photo_order` keeps, by blob CID, with the new refs placed among them. Without
+/// an order, every source photo, followed by the new refs.
+///
+/// Unlike an edit, a source ref without a blob CID is left out: the form
+/// couldn't show it, so the user never chose to put it on the new occurrence.
+fn duplicated_media_refs(
+    source: Vec<ExistingPhoto>,
+    new_refs: Vec<Option<StrongRef>>,
+    photo_order: Option<&[PhotoOrderEntry]>,
+) -> Vec<StrongRef> {
+    let shown: Vec<ExistingPhoto> = source
+        .into_iter()
+        .filter(|photo| photo.blob_cid.is_some())
+        .collect();
+    match photo_order {
+        Some(order) => edited_media_refs(shown, new_refs, &[], Some(order)),
+        None => shown
+            .into_iter()
+            .map(|photo| photo.strong_ref)
+            .chain(new_refs.into_iter().flatten())
+            .collect(),
+    }
 }
 
 /// Refuse a `photoOrder` that doesn't place each of the request's
@@ -2171,6 +2261,69 @@ mod tests {
         assert!(check_photo_order(&order, 0).is_ok());
         let refs = edited_media_refs(photos, Vec::new(), &[], Some(&order));
         assert_eq!(kept_uris(&refs), [MEDIA_A, MEDIA_B]);
+    }
+
+    /// Without a `photoOrder`, a duplicate shares every photo of its source,
+    /// in the source's order, followed by the photos uploaded for it.
+    #[test]
+    fn a_duplicate_shares_all_the_source_photos_by_default() {
+        let photos = vec![
+            photo(MEDIA_A, Some("blob-a")),
+            photo(MEDIA_B, Some("blob-b")),
+        ];
+
+        let refs = duplicated_media_refs(photos, vec![Some(strong_ref(NEW_0))], None);
+
+        assert_eq!(kept_uris(&refs), [MEDIA_A, MEDIA_B, NEW_0]);
+    }
+
+    /// A `photoOrder` picks which of the source's photos the duplicate
+    /// shares and places the new ones among them.
+    #[test]
+    fn a_duplicate_shares_the_source_photos_its_order_names() {
+        let photos = vec![
+            photo(MEDIA_A, Some("blob-a")),
+            photo(MEDIA_B, Some("blob-b")),
+        ];
+        let order = [PhotoOrderEntry::New(0), retained("blob-b")];
+
+        let refs = duplicated_media_refs(photos, vec![Some(strong_ref(NEW_0))], Some(&order));
+
+        assert_eq!(kept_uris(&refs), [NEW_0, MEDIA_B]);
+    }
+
+    /// A source ref the form couldn't show isn't carried onto the duplicate,
+    /// with or without an order: an edit keeps one because the user didn't
+    /// remove it, but here the user never chose it.
+    #[test]
+    fn a_duplicate_leaves_out_source_photos_the_form_could_not_show() {
+        let photos = || vec![photo(MEDIA_A, Some("blob-a")), photo(MEDIA_B, None)];
+
+        let refs = duplicated_media_refs(photos(), Vec::new(), None);
+        assert_eq!(kept_uris(&refs), [MEDIA_A]);
+
+        let refs = duplicated_media_refs(photos(), Vec::new(), Some(&[retained("blob-a")]));
+        assert_eq!(kept_uris(&refs), [MEDIA_A]);
+    }
+
+    /// Duplicating is limited to the caller's own occurrences, as editing is.
+    #[test]
+    fn only_an_own_occurrence_can_be_duplicated() {
+        let own = format!("at://did:plc:alice/{}/3abc", OccurrenceRecord::NSID);
+        assert!(own_occurrence_uri(&own, "did:plc:alice", "duplicate").is_ok());
+
+        match own_occurrence_uri(&own, "did:plc:bob", "duplicate") {
+            Err(AppError::Forbidden(msg)) => {
+                assert_eq!(msg, "You can only duplicate your own records")
+            }
+            other => panic!("expected Forbidden, got {other:?}"),
+        }
+
+        let media = "at://did:plc:alice/bio.lexicons.temp.v0-1.media/3abc";
+        assert!(matches!(
+            own_occurrence_uri(media, "did:plc:alice", "duplicate"),
+            Err(AppError::BadRequest(_))
+        ));
     }
 
     /// Each of these would upload a photo the record never names, or leave

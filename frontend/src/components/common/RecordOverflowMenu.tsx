@@ -9,6 +9,11 @@ export interface RecordOverflowMenuProps {
   /** Shows an "Edit" item when provided. */
   onEdit?: (() => void) | undefined;
   /**
+   * Shows a "Duplicate" item when provided: a new record of another organism
+   * in the same photos.
+   */
+  onDuplicate?: (() => void) | undefined;
+  /**
    * Shows a "Delete" item when provided. May return a promise; the item
    * disables itself for the duration so a slow delete can't be double-fired.
    */
@@ -25,6 +30,7 @@ export interface RecordOverflowMenuProps {
 export function RecordOverflowMenu({
   atUri,
   onEdit,
+  onDuplicate,
   onDelete,
   stopPropagation,
   sx,
@@ -88,6 +94,16 @@ export function RecordOverflowMenu({
             }}
           >
             Edit
+          </MenuItem>
+        )}
+        {onDuplicate && (
+          <MenuItem
+            onClick={() => {
+              handleClose();
+              onDuplicate();
+            }}
+          >
+            Duplicate
           </MenuItem>
         )}
         {onDelete && (

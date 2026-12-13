@@ -19,6 +19,7 @@ const baseUiState = {
   loginModalOpen: false,
   uploadModalOpen: false,
   editingObservation: null,
+  duplicatingObservation: null,
   deleteConfirmObservation: null,
   toasts: [],
   currentLocation: null,
@@ -116,6 +117,27 @@ export const EditWithRemarks: Story = {
             occurrenceRemarks: "Mature tree, roughly 20 m tall. Acorns present.",
             eventRemarks: "Overcast after morning rain, on the north-facing slope.",
           },
+        },
+      },
+    },
+  },
+};
+
+/**
+ * Duplicating one of the user's own observations, for another organism in
+ * its photos: the photos, date and place start filled in from it, and the
+ * taxon, count and notes start blank. Submitting shares the photos rather
+ * than uploading copies.
+ */
+export const DuplicateExisting: Story = {
+  parameters: {
+    storeOptions: {
+      preloadedState: {
+        ...signedInState,
+        ui: {
+          ...baseUiState,
+          uploadModalOpen: true,
+          duplicatingObservation: OAK_OBSERVATION,
         },
       },
     },
