@@ -1,0 +1,9 @@
+{
+  "name": "observing-maps-android-none",
+  "version": "1.0.0",
+  "private": true,
+  "description": "No @exact/maps on Android: the app draws its own MapLibre map there (modules/android/Map.kt), so Google's Maps SDK and Play services stay out of the APK.",
+  "exports": {
+    ".": "./exact.json"
+  }
+}

@@ -9,6 +9,7 @@
     "@exact/maps": "file:.exact/checkout/packages/maps",
     "@exact/geolocation": "file:.exact/checkout/packages/geolocation",
     "@exact/camera": "file:.exact/checkout/packages/camera",
-    "@exact/media-capture": "file:.exact/checkout/packages/media-capture"
+    "@exact/media-capture": "file:.exact/checkout/packages/media-capture",
+    "observing-maps-android-none": "file:packages/maps-android-none"
   }
 }

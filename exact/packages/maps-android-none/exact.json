@@ -1,0 +1,14 @@
+{
+  "kind": "implementation",
+  "implements": "@exact/maps@^1.0",
+  "platform": "android",
+  "targets": [
+    "android"
+  ],
+  "shapes": {},
+  "options": {},
+  "names": [],
+  "views": [],
+  "hatches": [],
+  "artifacts": []
+}

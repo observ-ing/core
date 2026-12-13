@@ -1904,6 +1904,7 @@ component ObservationForm
   state newCrosspostOn = false
   // The moves made before this form, or before the pin was last placed some other way.
   state movesSeen = moves
+  resource page = exactPage() as shape Page
   resource newFacts = describePhotos(newPhotos) as shape PhotoFact[] else empty()
   // Until describePhotos answers for these photos, its answer is the last one, another form's:
   // keep only the facts of photos this form has.
@@ -2008,6 +2009,22 @@ component ObservationForm
     newUncertainty = 0
     newPlaced = true
     movesSeen = moves
+  // Android's map (modules/android/Map.kt) says where a person's pan left it:
+  // "<latitude>,<longitude>,<zoom>". It goes where the other platforms' moveend goes.
+  action pannedOnAndroid(text: string)
+    let parts = text.split(",")
+    let lat = parseNumber(match parts.at(0) { case some(p) => p, case none => "" })
+    let lng = parseNumber(match parts.at(1) { case some(p) => p, case none => "" })
+    let zoom = parseNumber(match parts.at(2) { case some(p) => p, case none => "" })
+    match lat
+      case some(a)
+        match lng
+          case some(b)
+            formMapMoved(MapCamera(latitude=a, longitude=b, zoom=(match zoom { case some(z) => z, case none => 14 }), apple=none, android=none))
+          case none
+            movesSeen = movesSeen
+      case none
+        movesSeen = movesSeen
   action searchNewTaxon(v: string)
     newTaxonQuery = v
   action pickTaxon(scientificName: string, rank: string, kingdom: string, label: string)
@@ -2206,9 +2223,13 @@ component ObservationForm
           header
             text "Where"
           if newHasPlace
-            exact-map latitude=newLatShown longitude=newLngShown zoomLevel=some(pinPlaced and pinLat == 20 and pinLng == 0 ? 2 : 14)
-              markers=some([MapMarker(id="new", latitude=newLatShown, longitude=newLngShown, title=none, badge=none, zIndex=none, image=none)]) moveend=formMapMoved
-              height=220 width="100%" border-radius=10 overflow="hidden" testId="new-map" aria-label="Map: drag to place the observation"
+            if page.platform == "android"
+              observing-map latitude=newLatShown longitude=newLngShown zoomLevel=(pinPlaced and pinLat == 20 and pinLng == 0 ? 2 : 14) pinned="true" message=pannedOnAndroid
+                height=220 width="100%" border-radius=10 overflow="hidden" testId="new-map" aria-label="Map: drag to place the observation"
+            else
+              exact-map latitude=newLatShown longitude=newLngShown zoomLevel=some(pinPlaced and pinLat == 20 and pinLng == 0 ? 2 : 14)
+                markers=some([MapMarker(id="new", latitude=newLatShown, longitude=newLngShown, title=none, badge=none, zIndex=none, image=none)]) moveend=formMapMoved
+                height=220 width="100%" border-radius=10 overflow="hidden" testId="new-map" aria-label="Map: drag to place the observation"
             row flex-wrap="wrap" gap=8
               text "Location" flex=1
               text `${newLatShown.toFixed(4)}, ${newLngShown.toFixed(4)}${newUncertaintyShown > 0 ? ` (±${newUncertaintyShown} m)` : ""}` color="-exact-secondary-label" testId="new-place"
@@ -2609,6 +2630,7 @@ component ObservationDetail
     crosspostError: string
   inject
     sciFirst: bool
+  resource page = exactPage() as shape Page
   view
     // A content screen, as Explore and the taxon page: cards on a scroll, in two rows
     // of a main and a side column. Wide: the photos beside the name and facts, then the
@@ -2715,9 +2737,13 @@ component ObservationDetail
                   text d.eventRemarks color="-exact-secondary-label" testId="detail-event-remarks" overflow-wrap="break-word"
           column flex="2 1 18rem" min-width=0 gap=16
             if d.hasLocation
-              exact-map latitude=d.latitude longitude=d.longitude zoomLevel=some(12)
-                markers=some([MapMarker(id="here", latitude=d.latitude, longitude=d.longitude, title=some(titleOf(d.obs, sciFirst)), badge=none, zIndex=none, image=none)])
-                height=240 width="100%" border-radius=12 overflow="hidden" testId="detail-map" aria-label=`Map: observed at ${d.obs.place}`
+              if page.platform == "android"
+                observing-map latitude=d.latitude longitude=d.longitude zoomLevel=12 pinned="true"
+                  height=240 width="100%" border-radius=12 overflow="hidden" testId="detail-map" aria-label=`Map: observed at ${d.obs.place}`
+              else
+                exact-map latitude=d.latitude longitude=d.longitude zoomLevel=some(12)
+                  markers=some([MapMarker(id="here", latitude=d.latitude, longitude=d.longitude, title=some(titleOf(d.obs, sciFirst)), badge=none, zIndex=none, image=none)])
+                  height=240 width="100%" border-radius=12 overflow="hidden" testId="detail-map" aria-label=`Map: observed at ${d.obs.place}`
             if d.issues.length > 0
               column class=Card gap=8 testId="data-quality"
                 text "Data Quality" role="heading" aria-level=2 hyphens="auto" overflow-wrap="break-word"

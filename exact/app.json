@@ -11,7 +11,8 @@
       "maven": [
         "androidx.compose.material3:material3:1.5.0",
         "androidx.compose.material:material-icons-extended:1.7.8",
-        "androidx.activity:activity-compose:1.9.0"
+        "androidx.activity:activity-compose:1.9.0",
+        "org.maplibre.gl:android-sdk:11.13.5"
       ]
     },
     "macos": {
@@ -50,8 +51,17 @@
     {
       "tag": "observing-add-menu",
       "hosts": ["android"]
+    },
+    {
+      "tag": "observing-map",
+      "hosts": ["android"]
     }
   ],
+  "implementations": {
+    "@exact/maps": {
+      "android": "observing-maps-android-none"
+    }
+  },
   "packages": {
     "@exact/maps": {
       "web": {

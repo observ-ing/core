@@ -47,7 +47,7 @@ import java.util.WeakHashMap
 import org.json.JSONObject
 
 class Modules : NativeModules {
-    override val modules: Map<String, NativeModule> = mapOf("observing-add-menu" to AddMenu)
+    override val modules: Map<String, NativeModule> = mapOf("observing-add-menu" to AddMenu, "observing-map" to ObservingMap)
 }
 
 /**

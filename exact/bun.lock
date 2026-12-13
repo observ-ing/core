@@ -9,6 +9,7 @@
         "@exact/geolocation": "file:.exact/checkout/packages/geolocation",
         "@exact/maps": "file:.exact/checkout/packages/maps",
         "@exact/media-capture": "file:.exact/checkout/packages/media-capture",
+        "observing-maps-android-none": "file:packages/maps-android-none",
       },
     },
   },
@@ -20,5 +21,7 @@
     "@exact/maps": ["@exact/maps@file:.exact/checkout/packages/maps", {}],
 
     "@exact/media-capture": ["@exact/media-capture@file:.exact/checkout/packages/media-capture", {}],
+
+    "observing-maps-android-none": ["observing-maps-android-none@file:packages/maps-android-none", {}],
   }
 }
