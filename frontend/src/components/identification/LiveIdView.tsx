@@ -8,6 +8,7 @@ import {
   Stack,
   Typography,
   useTheme,
+  type Theme,
 } from "@mui/material";
 import CameraAltIcon from "@mui/icons-material/CameraAlt";
 import PlaceIcon from "@mui/icons-material/Place";
@@ -20,6 +21,17 @@ import { InRangeIndicator } from "../common/InRangeIndicator";
 import { orderTaxonNames, useTaxonNameOrder } from "../../lib/taxonNames";
 import { CloseIconButton } from "../common/CloseIconButton";
 import { cornerPinSx, heroIconSx } from "../common/layoutSx";
+
+/**
+ * The black full-screen layer both the location gate and the camera view sit
+ * on — above the app chrome at the theme's modal layer rather than a raw 1300.
+ */
+const fullScreenSx = {
+  position: "fixed",
+  inset: 0,
+  zIndex: (theme: Theme) => theme.zIndex.modal,
+  bgcolor: "common.black",
+} as const;
 
 /**
  * Full-screen live camera identifier — point the camera at something and the
@@ -166,10 +178,7 @@ export function LiveIdView() {
     return (
       <Box
         sx={{
-          position: "fixed",
-          inset: 0,
-          zIndex: 1300,
-          bgcolor: "common.black",
+          ...fullScreenSx,
           color: "common.white",
           display: "flex",
           flexDirection: "column",
@@ -211,7 +220,7 @@ export function LiveIdView() {
   }
 
   return (
-    <Box sx={{ position: "fixed", inset: 0, zIndex: 1300, bgcolor: "common.black" }}>
+    <Box sx={fullScreenSx}>
       <Box
         component="video"
         ref={videoRef}
