@@ -14,6 +14,7 @@ import { PageContainer } from "../common/PageContainer";
 import { pageTitleSx } from "../common/layoutSx";
 import { useNotifications } from "../../lib/query/hooks";
 import { useMarkNotificationRead } from "../../lib/query/mutations";
+import { cardRadiusUnits } from "../../theme";
 
 export function NotificationsPage() {
   usePageTitle("Notifications");
@@ -100,7 +101,7 @@ export function NotificationsPage() {
             disablePadding
             sx={{
               bgcolor: n.read ? "transparent" : "action.hover",
-              borderRadius: 2,
+              borderRadius: cardRadiusUnits,
               mb: 0.5,
             }}
           >

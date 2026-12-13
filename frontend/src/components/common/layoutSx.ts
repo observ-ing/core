@@ -1,4 +1,5 @@
 import { alpha, type SxProps, type Theme } from "@mui/material/styles";
+import { cardRadiusUnits } from "../../theme";
 
 /** Header bar used by detail-page skeleton loaders (avatar + back-button row). */
 export const detailHeaderSx = {
@@ -45,7 +46,7 @@ export const dropZoneFrameSx = {
   border: 2,
   borderStyle: "dashed",
   borderColor: "divider",
-  borderRadius: 2,
+  borderRadius: cardRadiusUnits,
 } as const;
 
 /** Pill-ish corner radius shared by the header action buttons (nav links, "Log in", "Add observation"). */
