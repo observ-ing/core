@@ -23,7 +23,7 @@ routes nav
     search "/search"
     new "/new"
     batch "/batch"
-      // One batch photo in the New Observation form (which photo: batchPhotoPath).
+      // One batch photo in the New Observation form (which photo: formStart.batchPath).
       batchPhoto "/batch/photo"
     live "/live"
   tab home "/home"
@@ -310,6 +310,32 @@ shape SendResult
 // A batch photo's own choices: a species from its guess or the form, and once the form
 // is done (`edited`), its date, place and notes, both as the form held them (to open it
 // again as it was left) and as it showed them (to upload).
+// What an observation form starts with: a new one's photos (and a species from Live ID), an
+// edit's record as it is, or a batch photo's choices so far.
+shape FormStart
+  photos: string[]
+  date: string
+  time: string
+  endDate: string
+  zone: string
+  placed: bool
+  lat: number
+  lng: number
+  uncertainty: number
+  taxonName: string
+  taxonRank: string
+  taxonKingdom: string
+  taxonLabel: string
+  taxonTyped: bool
+  notes: string
+  quantity: string
+  quantityType: string
+  links: string[]
+  // An edit's photos in order: `kept:<index>` for the observation's own.
+  editOrder: string[]
+  // The batch photo this form is for.
+  batchPath: string
+
 shape BatchEdit
   path: string
   taxonName: string
@@ -490,6 +516,7 @@ fn chosenLabel(edits: BatchEdit[], path: string): string = match editOf(edits, p
 // A batch photo's date and whether it has a place: the form's once it's done, else the photo's.
 fn batchWhen(f: PhotoFact, edits: BatchEdit[]): string = match editOf(edits, f.path) { case some(x) => (x.edited ? x.dateShown : f.takenAt), case none => f.takenAt }
 fn batchPlaced(f: PhotoFact, edits: BatchEdit[]): bool = match editOf(edits, f.path) { case some(x) => (x.edited ? x.hasPlace : f.hasPlace), case none => f.hasPlace }
+fn blankStart(photos: string[]): FormStart = FormStart(photos=photos, date="", time="", endDate="", zone="", placed=false, lat=0, lng=0, uncertainty=0, taxonName="", taxonRank="", taxonKingdom="", taxonLabel="", taxonTyped=false, notes="", quantity="", quantityType="individuals", links=[], editOrder=[], batchPath="")
 fn blankEdit(path: string): BatchEdit = BatchEdit(path=path, taxonName="", taxonRank="", taxonKingdom="", taxonLabel="", taxonTyped=false, edited=false, date="", time="", endDate="", zone="", placed=false, lat=0, lng=0, uncertainty=0, notes="", dateShown="", zoneSent="", hasPlace=false, latShown=0, lngShown=0, uncertaintyShown=0)
 // The list with `x` in place of the edit for its photo, or added.
 fn withEdit(edits: BatchEdit[], x: BatchEdit): BatchEdit[] = edits.filter(e => e.path != x.path).concat([x])
@@ -526,38 +553,14 @@ component App
   // The photo Visual ID looks at on the Identify page: "" until it's asked for.
   state idPhoto = ""
   state notePages = 1
-  // The new observation being made: what the person set; the photo fills in the rest.
-  state newPhotos = []
-  state newDate = ""
-  state newTime = ""
-  state newPlaced = false
-  state newLat = 0
-  state newLng = 0
-  state newUncertainty = 0
-  state newTaxonQuery = ""
-  state newTaxonName = ""
-  state newTaxonRank = ""
-  state newTaxonKingdom = ""
-  state newTaxonLabel = ""
-  state newNotes = ""
-  state newLicense = ""
-  state newEndDate = ""
-  state newQuantity = ""
-  state newQuantityType = "individuals"
-  // A UTC offset ("-07:00") or "local" once the person picks one: until then, the photo's.
-  state newZone = ""
-  // A name typed in, not picked from the taxonomy: it takes its kingdom and rank from the form.
-  state newTaxonTyped = false
-  // Links to the same sighting on other sites.
-  state newLinks: string[] = []
-  state newLinkDraft = ""
-  // Editing your own observation reuses the new one's form; these are the photos it keeps, by index.
-  // The edit form's photos in order: `kept:<index>` for the observation's own, a path for a new one.
-  state editOrder: string[] = []
+  // What the next observation form starts with; each form keeps its own state after that.
+  state formStart = blankStart([])
+  // The form's map, as it was last moved (see ObservationForm's camera).
+  state formCamera = MapCamera(latitude=0, longitude=0, zoom=0, apple=none, android=none)
+  state formMoves = 0
   // Batch upload: the picked photos and each one's chosen species; a place for those without GPS.
   state batchPhotos: string[] = []
   state batchEdits: BatchEdit[] = []
-  state batchPhotoPath = ""
   state batchHere = false
   state batchLat = 0
   state batchLng = 0
@@ -573,9 +576,6 @@ component App
   state nameOrder = "common" persist
   state profileTab = "observations"
   state profileIdPages = 1
-  // Whether this new observation (or batch) also goes to iNaturalist: your preference until you change it here.
-  state newCrosspostTouched = false
-  state newCrosspostOn = false
   state batchCrosspostTouched = false
   state batchCrosspostOn = false
   state livePath = ""
@@ -617,17 +617,6 @@ component App
   mutation marked as shape Reply refreshes notes, unread
   mutation licensed as shape Reply refreshes prefs
   mutation nameOrdered as shape Reply refreshes prefs
-  resource newFacts = describePhotos(newPhotos) as shape PhotoFact[] else empty()
-  // Until describePhotos answers for these photos, its answer is the last one, another form's:
-  // keep only the facts of photos this form has.
-  derive photoFacts = newFacts.filter(f => newPhotos.includes(f.path))
-  resource newSuggestions = suggestSpecies(firstPhoto, newLatShown, newLngShown, newHasPlace) as shape Suggestion[] else empty()
-  // As photoFacts: until suggestSpecies answers for this photo, its answer is another's.
-  derive photoSuggestions = newSuggestions.filter(sg => sg.forPhoto == firstPhoto)
-  resource newFound = searchTaxa(newTaxonQuery) as shape TaxonRow[] else empty()
-  mutation located as shape GeolocationPosition then arrivedHere
-  mutation created as shape Created refreshes feed, home then afterCreate
-  mutation updated as shape Reply refreshes detail, feed, home, person, taxonPage then afterUpdate
   resource inat = loadInat(account.did) as shape InatState else empty()
   resource downloads = loadDownloads() as shape Downloads else empty()
   resource about = loadAbout() as shape About else empty()
@@ -696,40 +685,7 @@ component App
   derive servicesError = pending(services) ? "" : match failure(services) { case some(f) => problem(f.code, "the service status"), case none => "" }
   derive notesError = pending(notes) ? "" : match failure(notes) { case some(f) => problem(f.code, "your notifications"), case none => "" }
   derive licenses = [Choice(value="https://creativecommons.org/publicdomain/zero/1.0/", label="CC0 (Public Domain)"), Choice(value="https://creativecommons.org/licenses/by/4.0/", label="CC BY (Attribution)"), Choice(value="https://creativecommons.org/licenses/by-nc/4.0/", label="CC BY-NC (Attribution, Non-Commercial)"), Choice(value="https://creativecommons.org/licenses/by-sa/4.0/", label="CC BY-SA (Attribution, Share-Alike)"), Choice(value="https://creativecommons.org/licenses/by-nc-sa/4.0/", label="CC BY-NC-SA (Attribution, Non-Commercial, Share-Alike)")]
-  derive firstPhoto = match first(newPhotos) { case some(p) => p, case none => "" }
-  derive photoTakenAt = match first(photoFacts) { case some(f) => f.takenAt, case none => "" }
-  derive photoPlace = first(photoFacts.filter(f => f.hasPlace))
-  derive photoHasPlace = match photoPlace { case some(f) => true, case none => false }
-  // The photo's "YYYY-MM-DDTHH:mm" until the person sets the day or the time.
-  derive newDayShown = newDate != "" ? newDate : photoTakenAt.slice(0, 10)
-  derive newTimeShown = newTime != "" ? newTime : photoTakenAt.slice(11, 16)
-  derive newDateShown = newDayShown == "" ? "" : `${newDayShown}T${newTimeShown != "" ? newTimeShown : "12:00"}`
-  derive newHasPlace = newPlaced or photoHasPlace
-  derive newLatShown = newPlaced ? newLat : match photoPlace { case some(f) => f.latitude, case none => 0 }
-  derive newLngShown = newPlaced ? newLng : match photoPlace { case some(f) => f.longitude, case none => 0 }
-  derive newUncertaintyShown = newPlaced ? newUncertainty : match photoPlace { case some(f) => f.uncertainty, case none => 0 }
-  derive newLicenseShown = newLicense != "" ? newLicense : prefs.license
   derive sciFirst = (prefs.nameOrder != "" ? prefs.nameOrder : nameOrder) == "scientific"
-  derive locateError = pending(located) ? "" : match failure(located) { case some(f) => "Your location isn’t available. Place the pin on a map instead.", case none => "" }
-  // A send the runner refused (an overrun, say) answers nothing: say so, or the form goes back to Save without a word.
-  derive createError = match failure(created) { case some(f) => "The observation wasn’t saved. Try again.", case none => match created { case some(r) => r.error, case none => "" } }
-  derive endBeforeStart = newEndDate != "" and newEndDate < newDayShown
-  derive photoOffset = match first(photoFacts) { case some(f) => f.offset, case none => "" }
-  // The photo's offset goes with the photo's clock: a date set by hand is this device's.
-  derive newZoneShown = newZone != "" ? newZone : (newDate == "" and newTime == "" and photoOffset != "" ? photoOffset : "local")
-  derive newZoneSent = newZoneShown == "local" ? "" : newZoneShown
-  derive utcOffsets = ["-12:00", "-11:00", "-10:00", "-09:30", "-09:00", "-08:00", "-07:00", "-06:00", "-05:00", "-04:00", "-03:30", "-03:00", "-02:00", "-01:00", "+00:00", "+01:00", "+02:00", "+03:00", "+03:30", "+04:00", "+04:30", "+05:00", "+05:30", "+05:45", "+06:00", "+06:30", "+07:00", "+08:00", "+08:45", "+09:00", "+09:30", "+10:00", "+10:30", "+11:00", "+12:00", "+12:45", "+13:00", "+14:00"]
-  derive needsKingdom = newTaxonTyped and newTaxonKingdom == ""
-  derive linkDraft = newLinkDraft.trim()
-  derive linkProblem = linkDraft == "" ? "" : (not (linkDraft.toLowerCase().startsWith("https://") or linkDraft.toLowerCase().startsWith("http://") or linkDraft.toLowerCase().startsWith("at://")) ? "Links must start with https:// or at://." : (linkDraft.length > 512 ? "Links must be under 512 characters." : (newLinks.includes(linkDraft) ? "That link is already added." : "")))
-  derive canAddLink = linkDraft != "" and linkProblem == "" and newLinks.length < 10
-  // A batch photo needs no place of its own: the batch can put it at your location.
-  derive canDoneBatchPhoto = not endBeforeStart and not needsKingdom and not pending(newFacts)
-  derive canSave = newHasPlace and not endBeforeStart and not needsKingdom and not pending(created) and not pending(newFacts)
-  derive canUpdate = newHasPlace and not endBeforeStart and not needsKingdom and not pending(updated) and not pending(newFacts)
-  derive updateError = match failure(updated) { case some(f) => "Your changes weren’t saved. Try again.", case none => match updated { case some(r) => r.error, case none => "" } }
-  derive editPhotos = editOrder.map(k => editPhotoOf(k, detail.photos, photoFacts))
-  derive newCrosspost = inat.linked and (newCrosspostTouched ? newCrosspostOn : inat.crosspost)
   derive batchCrosspost = inat.linked and (batchCrosspostTouched ? batchCrosspostOn : inat.crosspost)
   derive inatError = pending(inatLinked) ? "" : match inatLinked { case some(r) => r.error, case none => "" }
   derive crosspostError = match crossposted { case some(r) => r.error, case none => "" }
@@ -964,9 +920,6 @@ component App
   action postToInat
     if not pending(crossposted)
       send crossposted = crosspostNow(detail.uri)
-  action setNewCrosspost(on: bool)
-    newCrosspostTouched = true
-    newCrosspostOn = on
   action setBatchCrosspost(on: bool)
     batchCrosspostTouched = true
     batchCrosspostOn = on
@@ -1007,29 +960,12 @@ component App
   // A batch photo in the New Observation form, as it was left, else as the photo says.
   action openBatchPhoto(path: string)
     let x = match editOf(batchEdits, path) { case some(x) => x, case none => blankEdit(path) }
-    batchPhotoPath = path
-    newPhotos = [path]
-    newTaxonQuery = ""
-    newTaxonName = x.taxonName
-    newTaxonRank = x.taxonRank
-    newTaxonKingdom = x.taxonKingdom
-    newTaxonLabel = x.taxonLabel
-    newTaxonTyped = x.taxonTyped
-    newDate = x.date
-    newTime = x.time
-    newEndDate = x.endDate
-    newZone = x.zone
-    newPlaced = x.placed
-    newLat = x.lat
-    newLng = x.lng
-    newUncertainty = x.uncertainty
-    newNotes = x.notes
+    formStart = FormStart(blankStart([path]), taxonName=x.taxonName, taxonRank=x.taxonRank, taxonKingdom=x.taxonKingdom, taxonLabel=x.taxonLabel, taxonTyped=x.taxonTyped, date=x.date, time=x.time, endDate=x.endDate, zone=x.zone, placed=x.placed, lat=x.lat, lng=x.lng, uncertainty=x.uncertainty, notes=x.notes, batchPath=path)
     nav = push(nav, "/batch/photo")
-  // Done: the batch keeps what the form says for this photo.
-  action doneBatchPhoto
-    if canDoneBatchPhoto
-      batchEdits = withEdit(batchEdits, BatchEdit(path=batchPhotoPath, taxonName=newTaxonName, taxonRank=newTaxonRank, taxonKingdom=newTaxonKingdom, taxonLabel=newTaxonLabel, taxonTyped=newTaxonTyped, edited=true, date=newDate, time=newTime, endDate=newEndDate, zone=newZone, placed=newPlaced, lat=newLat, lng=newLng, uncertainty=newUncertainty, notes=newNotes, dateShown=newDateShown, zoneSent=newZoneSent, hasPlace=newHasPlace, latShown=newLatShown, lngShown=newLngShown, uncertaintyShown=newUncertaintyShown))
-      newPhotos = []
+  // The batch keeps what the form says for its photo.
+  action formDoneBatch(x: BatchEdit)
+    batchEdits = withEdit(batchEdits, x)
+    if top(nav).name == "batchPhoto"
       nav = back(nav)
   action batchUseLocation
     if not pending(locatedBatch)
@@ -1089,51 +1025,11 @@ component App
   action useLiveGuess(scientificName: string, rank: string, kingdom: string, label: string)
     if livePath != ""
       stopCamera()
-      newPhotos = [livePath]
-      newDate = ""
-      newTime = ""
-      newPlaced = false
-      newNotes = ""
-      newLicense = ""
-      newEndDate = ""
-      newQuantity = ""
-      newQuantityType = "individuals"
-      newZone = ""
-      newTaxonTyped = false
-      newLinks = []
-      newLinkDraft = ""
-      newTaxonQuery = ""
-      newTaxonName = scientificName
-      newTaxonRank = rank
-      newTaxonKingdom = kingdom
-      newTaxonLabel = label
+      formStart = FormStart(blankStart([livePath]), taxonName=scientificName, taxonRank=rank, taxonKingdom=kingdom, taxonLabel=label)
       nav = replace(nav, "/new")
 
   action openNew
-    if not account.signedIn
-      nav = select(nav, "account")
-    else
-      newPhotos = []
-      newDate = ""
-      newTime = ""
-      newPlaced = false
-      newUncertainty = 0
-      newTaxonQuery = ""
-      newTaxonName = ""
-      newTaxonRank = ""
-      newTaxonKingdom = ""
-      newTaxonLabel = ""
-      newNotes = ""
-      newLicense = ""
-      newEndDate = ""
-      newQuantity = ""
-      newQuantityType = "individuals"
-      newZone = ""
-      newTaxonTyped = false
-      newLinks = []
-      newLinkDraft = ""
-      newCrosspostTouched = false
-      nav = push(nav, "/new")
+    newWithPaths([])
   // The add menu: a photo from the camera app, chosen photos, or none.
   action snapNew
     if not account.signedIn
@@ -1145,7 +1041,7 @@ component App
       case some(p)
         newWithPaths([p.path])
       case none
-        newPhotos = newPhotos
+        toast = toast
   action chooseNew(input: string)
     if not account.signedIn
       nav = select(nav, "account")
@@ -1162,146 +1058,34 @@ component App
     else
       openNew()
   action newWithPaths(paths: string[])
-    openNew()
-    newPhotos = paths
-  action choosePhotos
-    showPicker("new-photos")
-  action addPhotos(files: Picked[])
-    newPhotos = newPhotos.concat(files.map(f => f.path))
+    if not account.signedIn
+      nav = select(nav, "account")
+    else
+      formStart = blankStart(paths)
+      nav = push(nav, "/new")
+  // Saved: the feeds read it, and the new observation opens in the form's place.
+  action formSaved(did: string, rkey: string)
+    refresh feed
+    refresh home
+    if top(nav).name == "new"
+      let closed = back(nav)
+      nav = go(closed, path("observation", did, rkey))
+  action formMapMoved(camera: MapCamera)
+    formCamera = camera
+    formMoves = formMoves + 1
+  action formChanged
+    refresh detail
+    refresh feed
+    refresh home
+    refresh person
+    refresh taxonPage
+    toast = "Changes saved."
     if top(nav).name == "edit"
-      editOrder = editOrder.concat(files.map(f => f.path))
-  action removePhoto(path: string)
-    newPhotos = newPhotos.filter(p => p != path)
-  action setNewDate(v: string)
-    newDate = v
-  action setNewTime(v: string)
-    newTime = v
-  action setNewEndDate(v: string)
-    newEndDate = v
-  action editQuantity(v: string)
-    newQuantity = v
-  action pickQuantityType(v: string)
-    newQuantityType = v
-  action pickZone(v: string)
-    newZone = v
-  action editLinkDraft(v: string)
-    newLinkDraft = v
-  action addLink
-    if canAddLink
-      newLinks = newLinks.concat([linkDraft])
-      newLinkDraft = ""
-  action removeLink(uri: string)
-    newLinks = newLinks.filter(l => l != uri)
-  action useMyLocation
-    if not pending(located)
-      send located = getCurrentPosition(enableHighAccuracy=true, timeout=15000)
-  action arrivedHere
-    match located
-      case some(p)
-        newLat = p.coords.latitude
-        newLng = p.coords.longitude
-        newUncertainty = round(p.coords.accuracy)
-        newPlaced = true
-      case none
-        newPlaced = newPlaced
-  // With nowhere yet, the pin starts on a view of the world.
-  action placeOnMap
-    newLat = 20
-    newLng = 0
-    newUncertainty = 0
-    newPlaced = true
-  action movedMap(camera: MapCamera)
-    if newHasPlace
-      newLat = camera.latitude
-      newLng = camera.longitude
-      newPlaced = true
-  action searchNewTaxon(v: string)
-    newTaxonQuery = v
-  action pickTaxon(scientificName: string, rank: string, kingdom: string, label: string)
-    newTaxonTyped = false
-    newTaxonName = scientificName
-    newTaxonRank = rank
-    newTaxonKingdom = kingdom
-    newTaxonLabel = label
-    newTaxonQuery = ""
-  action useTypedName
-    newTaxonTyped = true
-    newTaxonName = newTaxonQuery.trim()
-    newTaxonRank = ""
-    newTaxonKingdom = ""
-    newTaxonLabel = newTaxonQuery.trim()
-    newTaxonQuery = ""
-  action pickTypedKingdom(v: string)
-    newTaxonKingdom = v
-  action pickTypedRank(v: string)
-    newTaxonRank = v
-  action clearNewTaxon
-    newTaxonTyped = false
-    newTaxonName = ""
-    newTaxonRank = ""
-    newTaxonKingdom = ""
-    newTaxonLabel = ""
-  action editNotes(v: string)
-    newNotes = v
-  action pickNewLicense(v: string)
-    newLicense = v
-  action saveNew
-    if canSave
-      send created = createObservation(newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown, newCrosspost)
+      nav = back(nav)
   // Your own observation's form, filled in with what it says now.
   action openEdit
-    newPhotos = []
-    newDate = detail.day
-    newTime = detail.time
-    newPlaced = detail.hasLocation
-    newLat = detail.latitude
-    newLng = detail.longitude
-    newUncertainty = detail.uncertaintyMeters
-    newTaxonQuery = ""
-    newTaxonName = detail.obs.scientificName
-    newTaxonRank = detail.obs.rank
-    newTaxonKingdom = detail.obs.kingdom
-    newTaxonLabel = bothNames(detail.obs.commonName, detail.obs.scientificName, sciFirst)
-    newNotes = detail.obs.remarks
-    newLicense = ""
-    newEndDate = detail.endDay
-    newQuantity = detail.quantity
-    newQuantityType = detail.quantityType != "" ? detail.quantityType : "individuals"
-    newZone = ""
-    newTaxonTyped = false
-    newLinks = detail.links.map(l => l.url)
-    newLinkDraft = ""
-    editOrder = detail.photos.map(p => `kept:${p.index}`)
+    formStart = FormStart(blankStart([]), date=detail.day, time=detail.time, placed=detail.hasLocation, lat=detail.latitude, lng=detail.longitude, uncertainty=detail.uncertaintyMeters, taxonName=detail.obs.scientificName, taxonRank=detail.obs.rank, taxonKingdom=detail.obs.kingdom, taxonLabel=bothNames(detail.obs.commonName, detail.obs.scientificName, sciFirst), notes=detail.obs.remarks, endDate=detail.endDay, quantity=detail.quantity, quantityType=(detail.quantityType != "" ? detail.quantityType : "individuals"), links=detail.links.map(l => l.url), editOrder=detail.photos.map(p => `kept:${p.index}`))
     nav = push(nav, path("edit", detail.did, detail.rkey))
-  action dropEditPhoto(key: string)
-    editOrder = editOrder.filter(k => k != key)
-    newPhotos = newPhotos.filter(p => p != key)
-  // Earlier is the photo before it swapping places with it.
-  action moveEditPhoto(i: number)
-    editOrder = swapNext(editOrder, i)
-  action saveEdit
-    if canUpdate
-      send updated = updateObservation(detail.uri, editOrder, newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown)
-  action afterUpdate
-    match updated
-      case some(r)
-        if r.ok
-          toast = "Changes saved."
-          if top(nav).name == "edit"
-            nav = back(nav)
-            newPhotos = []
-      case none
-        newPhotos = newPhotos
-  // Saved: close the sheet and open the new observation.
-  action afterCreate
-    match created
-      case some(r)
-        if r.ok and top(nav).name == "new"
-          let closed = back(nav)
-          nav = go(closed, path("observation", r.did, r.rkey))
-          newPhotos = []
-      case none
-        newPhotos = newPhotos
 
   // The name order, for the components that show taxon names.
   provide
@@ -1686,208 +1470,7 @@ component App
                       text (livePath == "" ? "Point the camera at what you see." : (pending(liveGuesses) ? "Looking…" : "Nothing recognised yet.")) color="-exact-secondary-label" testId="live-hint"
 
               if e.name == "new" or e.name == "edit" or e.name == "batchPhoto"
-                // A pushed screen, not a sheet: Exact's web sheet grows with its content instead
-                // of scrolling, which would put Save off a short window. Back cancels.
-                column navigationKey=`${e.id}` navigationScroll="new-form" position="absolute" inset=0
-                  header display="flex" flex-wrap="wrap" align-items="center" gap=8 padding="8px 16px"
-                    text (e.name == "edit" ? "Edit Observation" : (e.name == "batchPhoto" ? "Batch Photo" : "New Observation")) role="heading" aria-level=2 flex=1
-                    if e.name == "batchPhoto"
-                      button press=doneBatchPhoto buttonStyle="bordered-prominent" disabled=(not canDoneBatchPhoto) testId="batch-photo-done"
-                        text "Done"
-                    if e.name == "edit"
-                      button press=saveEdit buttonStyle="bordered-prominent" disabled=(not canUpdate) testId="edit-save"
-                        text (pending(updated) ? "Saving…" : "Save")
-                    if e.name == "new"
-                      button press=saveNew buttonStyle="bordered-prominent" disabled=(not canSave) testId="new-save"
-                        text (pending(created) ? "Saving…" : "Save")
-                  list id="new-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-                    if e.name == "new" and createError != "" and not pending(created)
-                      section
-                        row
-                          text createError color="-exact-system-red" flex=1 min-width=0 testId="new-error"
-                    if e.name == "edit" and updateError != "" and not pending(updated)
-                      section
-                        row
-                          text updateError color="-exact-system-red" flex=1 min-width=0 testId="edit-error"
-                    if e.name == "batchPhoto"
-                      section
-                        header
-                          text "Photo"
-                        for f in photoFacts key=f.path
-                          row padding-top=8 padding-bottom=8
-                            if f.thumb != ""
-                              image f.thumb alt="" width="6rem" height="6rem" object-fit="cover" border-radius=8
-                        footer
-                          text (pending(newFacts) ? "Reading your photo…" : "Its date and place fill in below. Done keeps what you set for this photo.")
-                    else
-                      section
-                        header
-                          text "Photos"
-                        if e.name == "edit" and editPhotos.length > 0
-                          row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
-                            for p, n in editPhotos key=p.key
-                              column gap=4 align-items="center" testId=`edit-photo-item-${n}`
-                                button press=dropEditPhoto(p.key) aria-label=`Remove photo ${n + 1}` appearance="none" testId=`edit-photo-${n}`
-                                  if p.thumb != ""
-                                    image p.thumb width=72 height=72 object-fit="cover" border-radius=8
-                                  else
-                                    column width=72 height=72 border-radius=8 background-color="-exact-secondary-fill" justify-content="center" align-items="center"
-                                      image "symbol:photo" color="-exact-secondary-label"
-                                if editPhotos.length > 1
-                                  row gap=4
-                                    button press=moveEditPhoto(n - 1) disabled=(n == 0) aria-label=`Move photo ${n + 1} earlier` testId=`edit-photo-earlier-${n}`
-                                      image "symbol:back"
-                                    button press=moveEditPhoto(n) disabled=(n == editPhotos.length - 1) aria-label=`Move photo ${n + 1} later` testId=`edit-photo-later-${n}`
-                                      image "symbol:forward-chevron"
-                        if e.name != "edit" and photoFacts.length > 0
-                          row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
-                            for f, n in photoFacts key=f.path
-                              button press=removePhoto(f.path) aria-label=`Remove photo ${n + 1}` appearance="none" testId=`new-photo-${n}`
-                                if f.thumb != ""
-                                  image f.thumb width=72 height=72 object-fit="cover" border-radius=8
-                                else
-                                  column width=72 height=72 border-radius=8 background-color="-exact-secondary-fill" justify-content="center" align-items="center"
-                                    image "symbol:photo" color="-exact-secondary-label"
-                        row
-                          button press=choosePhotos testId="new-add-photos"
-                            text (newPhotos.length > 0 or (e.name == "edit" and editPhotos.length > 0) ? "Add More Photos" : "Add Photos")
-                          input type="file" accept="image/*" multiple=true id="new-photos" testId="new-photos" display="none" change=addPhotos
-                        footer
-                          text (pending(newFacts) ? "Reading your photos…" : (newPhotos.length > 0 or (e.name == "edit" and editPhotos.length > 0) ? "Tap a photo to remove it." : (e.name == "edit" ? "" : "The first photo’s date and place fill in below."))) testId="new-photos-note"
-                    section
-                      header
-                        text "Species"
-                      if newTaxonName != ""
-                        row
-                          column flex=1 min-width=0 gap=2
-                            text newTaxonLabel testId="new-taxon"
-                            text capitalized(newTaxonRank) font="-exact-footnote" color="-exact-secondary-label"
-                          button press=clearNewTaxon aria-label="Change species" testId="new-taxon-clear"
-                            image "symbol:close"
-                        if newTaxonTyped
-                          row flex-wrap="wrap" gap=8
-                            text "Kingdom" flex=1
-                            select value=newTaxonKingdom change=pickTypedKingdom aria-label="Kingdom of the name" testId="new-taxon-kingdom"
-                              option "Choose…" value=""
-                              for k in kingdoms key=k.value
-                                option k.label value=k.value
-                          row flex-wrap="wrap" gap=8
-                            text "Rank (optional)" flex=1
-                            select value=newTaxonRank change=pickTypedRank aria-label="Rank of the name" testId="new-taxon-rank"
-                              option "Not given" value=""
-                              for r in ranks key=r
-                                option capitalized(r) value=r
-                      else
-                        for sg, n in photoSuggestions key=sg.scientificName
-                          if sg.above != ""
-                            text sg.above font="-exact-footnote" color="-exact-secondary-label" testId="suggestion-species-label"
-                          row press=pickTaxon(sg.scientificName, sg.rank, sg.kingdom, bothNames(sg.commonName, sg.scientificName, sciFirst))
-                            role="button" tabindex=0 flex-wrap="wrap" align-items="center" gap=8 testId=`suggestion-${n}`
-                            TaxonThumb(photo=sg.photo)
-                            text bothNames(sg.commonName, sg.scientificName, sciFirst) color="-exact-link" flex=1 min-width=0 testId=`suggestion-name-${n}`
-                            text (sg.fallback ? `${capitalized(sg.rank)} · ${sg.confidence}% likely` : sg.inRange ? `${sg.confidence}%` : `${sg.confidence}% · out of range`) color="-exact-secondary-label" testId=`suggestion-score-${n}`
-                        row
-                          input type="search" value=newTaxonQuery input=searchNewTaxon placeholder="Search for a species" aria-label="Search for a species"
-                            flex=1 min-width=0 testId="new-taxon-search"
-                        for t, n in newFound key=`${t.kingdom}/${t.name}`
-                          row press=pickTaxon(t.scientificName, t.rank, t.kingdom, bothNames(t.commonName, t.scientificName, sciFirst))
-                            role="button" tabindex=0 flex-wrap="wrap" align-items="center" gap="2px 8px" testId=`new-found-${n}`
-                            TaxonThumb(photo=t.photo)
-                            text bothNames(t.commonName, t.scientificName, sciFirst) color="-exact-link" flex=1 min-width=0
-                            if t.synonym != ""
-                              text `syn. ${t.synonym}` font="-exact-footnote" color="-exact-secondary-label"
-                        if newTaxonQuery.trim().length >= 2 and not pending(newFound)
-                          row press=useTypedName role="button" tabindex=0 testId="new-taxon-typed"
-                            text `Use “${newTaxonQuery.trim()}” as typed` color="-exact-link" flex=1 min-width=0
-                      footer
-                        text (needsKingdom ? "A name that isn’t in the taxonomy needs its kingdom." : newTaxonName != "" ? "" : (pending(newSuggestions) ? "Looking at your photo…" : (photoSuggestions.length > 0 ? "Suggestions from your first photo." : "Leave it empty if you don’t know: others can identify it.")))
-                    section
-                      header
-                        text "When"
-                      row flex-wrap="wrap" gap=8
-                        text "Day" flex=1
-                        input type="date" value=newDayShown change=setNewDate aria-label="Day observed" testId="new-date"
-                      row flex-wrap="wrap" gap=8
-                        text "Time" flex=1
-                        input type="time" value=newTimeShown change=setNewTime aria-label="Time observed" testId="new-time"
-                      row flex-wrap="wrap" gap=8
-                        text "Last day (optional)" flex=1
-                        input type="date" value=newEndDate change=setNewEndDate aria-label="Last day observed" testId="new-end-date"
-                      row flex-wrap="wrap" gap=8
-                        text "Time zone" flex=1
-                        select value=newZoneShown change=pickZone aria-label="Time zone" testId="new-zone"
-                          option "This device’s" value="local"
-                          for z in utcOffsets key=z
-                            option `UTC${z}` value=z
-                      footer
-                        text (endBeforeStart ? "The last day can’t be before the first." : (newEndDate != "" ? "Over several days: the time isn’t kept." : (newDate == "" and newTime == "" and photoTakenAt != "" ? "From the photo." : "")))
-                          color=(endBeforeStart ? "-exact-system-red" : "-exact-secondary-label") testId="new-date-note"
-                    section
-                      header
-                        text "Where"
-                      if newHasPlace
-                        exact-map latitude=newLatShown longitude=newLngShown zoomLevel=some(newPlaced and newLat == 20 and newLng == 0 ? 2 : 14)
-                          markers=some([MapMarker(id="new", latitude=newLatShown, longitude=newLngShown, title=none, badge=none, zIndex=none, image=none)]) moveend=movedMap
-                          height=220 width="100%" border-radius=10 overflow="hidden" testId="new-map" aria-label="Map: drag to place the observation"
-                        row flex-wrap="wrap" gap=8
-                          text "Location" flex=1
-                          text `${newLatShown.toFixed(4)}, ${newLngShown.toFixed(4)}${newUncertaintyShown > 0 ? ` (±${newUncertaintyShown} m)` : ""}` color="-exact-secondary-label" testId="new-place"
-                      row
-                        button press=useMyLocation disabled=pending(located) testId="new-locate"
-                          text (pending(located) ? "Finding You…" : "Use My Location")
-                      if not newHasPlace
-                        row
-                          button press=placeOnMap testId="new-place-on-map"
-                            text "Place on a Map"
-                      footer
-                        text (locateError != "" ? locateError : (newPlaced ? "Move the map to put the pin where you saw it." : (photoHasPlace ? "From the photo. Move the map to change it." : (e.name == "batchPhoto" ? "No place yet: put it on the map, or place the batch at your location." : "A place is required.")))) testId="new-place-note"
-                    if e.name != "batchPhoto"
-                      section
-                        header
-                          text "Quantity"
-                        row flex-wrap="wrap" gap=8
-                          input type="text" value=newQuantity input=editQuantity placeholder="e.g. 1, 12, or 10–100" aria-label="Quantity"
-                            flex="1 1 8rem" min-width=0 testId="new-quantity"
-                          select value=newQuantityType change=pickQuantityType aria-label="Quantity type" testId="new-quantity-type"
-                            option "Individuals" value="individuals"
-                            option "Percent cover" value="percent-cover"
-                    section
-                      header
-                        text "Notes"
-                      row
-                        textarea value=newNotes input=editNotes placeholder="What you noticed" aria-label="Notes" flex=1 min-width=0 testId="new-notes"
-                    if e.name != "batchPhoto"
-                      section
-                        header
-                          text "Also Recorded On"
-                        for l, n in newLinks key=l
-                          row gap=8 align-items="center"
-                            text l flex=1 min-width=0 overflow-wrap="break-word" testId=`new-link-${n}`
-                            button press=removeLink(l) aria-label=`Remove link ${n + 1}` testId=`new-link-remove-${n}`
-                              image "symbol:close"
-                        row gap=8 align-items="center"
-                          input type="text" value=newLinkDraft input=editLinkDraft placeholder="https://www.inaturalist.org/observations/123456789"
-                            aria-label="Link to the same sighting elsewhere" flex=1 min-width=0 testId="new-link-draft"
-                          button press=addLink disabled=(not canAddLink) testId="new-link-add"
-                            text "Add"
-                        footer
-                          text (linkProblem != "" ? linkProblem : (newLinks.length >= 10 ? "At most 10 links." : "The same sighting on another site: an https:// or at:// link."))
-                            color=(linkProblem != "" ? "-exact-system-red" : "-exact-secondary-label") testId="new-link-note"
-                    if inat.linked and e.name == "new"
-                      section
-                        row
-                          text "Also post to iNaturalist" flex=1 min-width=0
-                          input type="checkbox" checked=newCrosspost change=setNewCrosspost aria-label="Also post to iNaturalist" testId="new-crosspost"
-                    if e.name != "batchPhoto"
-                      section
-                        header
-                          text "License"
-                        row flex-wrap="wrap" gap=8
-                          text (e.name == "edit" ? "Photos you add" : "Photos and record") flex=1
-                          select value=newLicenseShown change=pickNewLicense aria-label="License" testId="new-license"
-                            option "None" value=""
-                            for l in licenses key=l.value
-                              option l.label value=l.value
+                ObservationForm(mode=e.name, entryId=e.id, start=formStart, detail=detail, defaultLicense=prefs.license, inatLinked=inat.linked, inatCrosspost=inat.crosspost, kingdoms=kingdoms, ranks=ranks, licenses=licenses, camera=formCamera, moves=formMoves, formMapMoved=formMapMoved, saved=formSaved, changed=formChanged, doneBatch=formDoneBatch)
 
               if e.name == "identify"
                 column navigationKey=`${e.id}` navigationPresentation="modal" navigationScroll="identify-list" position="absolute" inset=0
@@ -1910,7 +1493,7 @@ component App
                             if sg.above != ""
                               text sg.above font="-exact-footnote" color="-exact-secondary-label" testId="identify-species-label"
                             button press=pickId(sg.scientificName, sg.rank, sg.kingdom) disabled=pending(identified) testId=`identify-suggestion-${n}`
-                              TaxonThumb(photo=sg.photo)
+                              TaxonThumb(photo=sg.photo, testId=`id-suggestion-photo-${n}`)
                               text bothNames(sg.commonName, sg.scientificName, sciFirst) flex=1 min-width=0 testId=`identify-suggestion-name-${n}`
                               text (sg.fallback ? `${capitalized(sg.rank)} · ${sg.confidence}% likely` : sg.inRange ? `${sg.confidence}%` : `${sg.confidence}% · out of range`) color="-exact-secondary-label" testId=`identify-suggestion-score-${n}`
                           if idSuggestions.length == 0
@@ -1921,7 +1504,7 @@ component App
                     section
                       for t, n in idFound key=`${t.kingdom}/${t.name}`
                         button press=pickId(t.scientificName, t.rank, t.kingdom) disabled=pending(identified) testId=`identify-${n}`
-                          TaxonThumb(photo=t.photo)
+                          TaxonThumb(photo=t.photo, testId="")
                           text bothNames(t.commonName, t.scientificName, sciFirst) flex=1 min-width=0
                           if t.synonym != ""
                             text `syn. ${t.synonym}` font="-exact-footnote" color="-exact-secondary-label"
@@ -2257,6 +1840,435 @@ component App
 
 // Observations as a grid of cards that fills the width: two across on a phone,
 // more on a wide window. Each card opens its observation.
+// The form for a new observation, an edit of your own, or one photo of a batch. Each screen
+// that shows it makes its own instance: its states start from `start`, and its states,
+// requests and answers end with the screen, so the next form starts clean.
+component ObservationForm
+  props
+    // "new", "edit" or "batchPhoto": the stack entry's name.
+    mode: string
+    entryId: number
+    start: FormStart
+    // The observation an edit changes.
+    detail: Detail
+    defaultLicense: string
+    inatLinked: bool
+    inatCrosspost: bool
+    kingdoms: Choice[]
+    ranks: string[]
+    licenses: Choice[]
+    // Where the form's map was moved to, and how many moves so far: Exact sends a map's
+    // moveend only to the root's action, so App counts them for the form.
+    camera: MapCamera
+    moves: number
+    // App's action for the map's moveend: the same name, since the map's event binds to it.
+    formMapMoved: action
+    // A new observation was saved: its did and rkey.
+    saved: action
+    // An edit was saved.
+    changed: action
+    // A batch photo is done: its BatchEdit.
+    doneBatch: action
+  inject
+    sciFirst: bool
+  // The new observation being made: what the person set; the photo fills in the rest.
+  state newPhotos = start.photos
+  state newDate = start.date
+  state newTime = start.time
+  state newPlaced = start.placed
+  state newLat = start.lat
+  state newLng = start.lng
+  state newUncertainty = start.uncertainty
+  state newTaxonQuery = ""
+  state newTaxonName = start.taxonName
+  state newTaxonRank = start.taxonRank
+  state newTaxonKingdom = start.taxonKingdom
+  state newTaxonLabel = start.taxonLabel
+  state newNotes = start.notes
+  state newLicense = ""
+  state newEndDate = start.endDate
+  state newQuantity = start.quantity
+  state newQuantityType = start.quantityType
+  // A UTC offset ("-07:00") or "local" once the person picks one: until then, the photo's.
+  state newZone = start.zone
+  // A name typed in, not picked from the taxonomy: it takes its kingdom and rank from the form.
+  state newTaxonTyped = start.taxonTyped
+  // Links to the same sighting on other sites.
+  state newLinks: string[] = start.links
+  state newLinkDraft = ""
+  // Editing your own observation reuses the new one's form; these are the photos it keeps, by index.
+  // The edit form's photos in order: `kept:<index>` for the observation's own, a path for a new one.
+  state editOrder: string[] = start.editOrder
+  // Whether this new observation (or batch) also goes to iNaturalist: your preference until you change it here.
+  state newCrosspostTouched = false
+  state newCrosspostOn = false
+  // The moves made before this form, or before the pin was last placed some other way.
+  state movesSeen = moves
+  resource newFacts = describePhotos(newPhotos) as shape PhotoFact[] else empty()
+  // Until describePhotos answers for these photos, its answer is the last one, another form's:
+  // keep only the facts of photos this form has.
+  derive photoFacts = newFacts.filter(f => newPhotos.includes(f.path))
+  resource newSuggestions = suggestSpecies(firstPhoto, newLatShown, newLngShown, newHasPlace) as shape Suggestion[] else empty()
+  // As photoFacts: until suggestSpecies answers for this photo, its answer is another's.
+  derive photoSuggestions = newSuggestions.filter(sg => sg.forPhoto == firstPhoto)
+  resource newFound = searchTaxa(newTaxonQuery) as shape TaxonRow[] else empty()
+  mutation located as shape GeolocationPosition then arrivedHere
+  mutation created as shape Created then afterCreate
+  mutation updated as shape Reply then afterUpdate
+  derive firstPhoto = match first(newPhotos) { case some(p) => p, case none => "" }
+  derive photoTakenAt = match first(photoFacts) { case some(f) => f.takenAt, case none => "" }
+  derive photoPlace = first(photoFacts.filter(f => f.hasPlace))
+  derive photoHasPlace = match photoPlace { case some(f) => true, case none => false }
+  // The photo's "YYYY-MM-DDTHH:mm" until the person sets the day or the time.
+  derive newDayShown = newDate != "" ? newDate : photoTakenAt.slice(0, 10)
+  derive newTimeShown = newTime != "" ? newTime : photoTakenAt.slice(11, 16)
+  derive newDateShown = newDayShown == "" ? "" : `${newDayShown}T${newTimeShown != "" ? newTimeShown : "12:00"}`
+  // The pin where the map was last moved, else where it was placed.
+  derive pinMoved = moves != movesSeen
+  derive pinPlaced = pinMoved or newPlaced
+  derive pinLat = pinMoved ? camera.latitude : newLat
+  derive pinLng = pinMoved ? camera.longitude : newLng
+  derive newHasPlace = pinPlaced or photoHasPlace
+  derive newLatShown = pinPlaced ? pinLat : match photoPlace { case some(f) => f.latitude, case none => 0 }
+  derive newLngShown = pinPlaced ? pinLng : match photoPlace { case some(f) => f.longitude, case none => 0 }
+  derive newUncertaintyShown = pinPlaced ? newUncertainty : match photoPlace { case some(f) => f.uncertainty, case none => 0 }
+  derive newLicenseShown = newLicense != "" ? newLicense : defaultLicense
+  derive locateError = pending(located) ? "" : match failure(located) { case some(f) => "Your location isn’t available. Place the pin on a map instead.", case none => "" }
+  // A send the runner refused (an overrun, say) answers nothing: say so, or the form goes back to Save without a word.
+  derive createError = match failure(created) { case some(f) => "The observation wasn’t saved. Try again.", case none => match created { case some(r) => r.error, case none => "" } }
+  derive endBeforeStart = newEndDate != "" and newEndDate < newDayShown
+  derive photoOffset = match first(photoFacts) { case some(f) => f.offset, case none => "" }
+  // The photo's offset goes with the photo's clock: a date set by hand is this device's.
+  derive newZoneShown = newZone != "" ? newZone : (newDate == "" and newTime == "" and photoOffset != "" ? photoOffset : "local")
+  derive newZoneSent = newZoneShown == "local" ? "" : newZoneShown
+  derive utcOffsets = ["-12:00", "-11:00", "-10:00", "-09:30", "-09:00", "-08:00", "-07:00", "-06:00", "-05:00", "-04:00", "-03:30", "-03:00", "-02:00", "-01:00", "+00:00", "+01:00", "+02:00", "+03:00", "+03:30", "+04:00", "+04:30", "+05:00", "+05:30", "+05:45", "+06:00", "+06:30", "+07:00", "+08:00", "+08:45", "+09:00", "+09:30", "+10:00", "+10:30", "+11:00", "+12:00", "+12:45", "+13:00", "+14:00"]
+  derive needsKingdom = newTaxonTyped and newTaxonKingdom == ""
+  derive linkDraft = newLinkDraft.trim()
+  derive linkProblem = linkDraft == "" ? "" : (not (linkDraft.toLowerCase().startsWith("https://") or linkDraft.toLowerCase().startsWith("http://") or linkDraft.toLowerCase().startsWith("at://")) ? "Links must start with https:// or at://." : (linkDraft.length > 512 ? "Links must be under 512 characters." : (newLinks.includes(linkDraft) ? "That link is already added." : "")))
+  derive canAddLink = linkDraft != "" and linkProblem == "" and newLinks.length < 10
+  // A batch photo needs no place of its own: the batch can put it at your location.
+  derive canDoneBatchPhoto = not endBeforeStart and not needsKingdom and not pending(newFacts)
+  derive canSave = newHasPlace and not endBeforeStart and not needsKingdom and not pending(created) and not pending(newFacts)
+  derive canUpdate = newHasPlace and not endBeforeStart and not needsKingdom and not pending(updated) and not pending(newFacts)
+  derive updateError = match failure(updated) { case some(f) => "Your changes weren’t saved. Try again.", case none => match updated { case some(r) => r.error, case none => "" } }
+  derive editPhotos = editOrder.map(k => editPhotoOf(k, detail.photos, photoFacts))
+  derive newCrosspost = inatLinked and (newCrosspostTouched ? newCrosspostOn : inatCrosspost)
+  action setNewCrosspost(on: bool)
+    newCrosspostTouched = true
+    newCrosspostOn = on
+  // Done: the batch keeps what the form says for this photo.
+  action doneBatchPhoto
+    if canDoneBatchPhoto
+      doneBatch(BatchEdit(path=start.batchPath, taxonName=newTaxonName, taxonRank=newTaxonRank, taxonKingdom=newTaxonKingdom, taxonLabel=newTaxonLabel, taxonTyped=newTaxonTyped, edited=true, date=newDate, time=newTime, endDate=newEndDate, zone=newZone, placed=pinPlaced, lat=pinLat, lng=pinLng, uncertainty=newUncertainty, notes=newNotes, dateShown=newDateShown, zoneSent=newZoneSent, hasPlace=newHasPlace, latShown=newLatShown, lngShown=newLngShown, uncertaintyShown=newUncertaintyShown))
+  action choosePhotos
+    showPicker("new-photos")
+  action addPhotos(files: Picked[])
+    newPhotos = newPhotos.concat(files.map(f => f.path))
+    if mode == "edit"
+      editOrder = editOrder.concat(files.map(f => f.path))
+  action removePhoto(path: string)
+    newPhotos = newPhotos.filter(p => p != path)
+  action setNewDate(v: string)
+    newDate = v
+  action setNewTime(v: string)
+    newTime = v
+  action setNewEndDate(v: string)
+    newEndDate = v
+  action editQuantity(v: string)
+    newQuantity = v
+  action pickQuantityType(v: string)
+    newQuantityType = v
+  action pickZone(v: string)
+    newZone = v
+  action editLinkDraft(v: string)
+    newLinkDraft = v
+  action addLink
+    if canAddLink
+      newLinks = newLinks.concat([linkDraft])
+      newLinkDraft = ""
+  action removeLink(uri: string)
+    newLinks = newLinks.filter(l => l != uri)
+  action useMyLocation
+    if not pending(located)
+      send located = getCurrentPosition(enableHighAccuracy=true, timeout=15000)
+  action arrivedHere
+    match located
+      case some(p)
+        newLat = p.coords.latitude
+        newLng = p.coords.longitude
+        newUncertainty = round(p.coords.accuracy)
+        newPlaced = true
+        movesSeen = moves
+      case none
+        newPlaced = newPlaced
+  // With nowhere yet, the pin starts on a view of the world.
+  action placeOnMap
+    newLat = 20
+    newLng = 0
+    newUncertainty = 0
+    newPlaced = true
+    movesSeen = moves
+  action searchNewTaxon(v: string)
+    newTaxonQuery = v
+  action pickTaxon(scientificName: string, rank: string, kingdom: string, label: string)
+    newTaxonTyped = false
+    newTaxonName = scientificName
+    newTaxonRank = rank
+    newTaxonKingdom = kingdom
+    newTaxonLabel = label
+    newTaxonQuery = ""
+  action useTypedName
+    newTaxonTyped = true
+    newTaxonName = newTaxonQuery.trim()
+    newTaxonRank = ""
+    newTaxonKingdom = ""
+    newTaxonLabel = newTaxonQuery.trim()
+    newTaxonQuery = ""
+  action pickTypedKingdom(v: string)
+    newTaxonKingdom = v
+  action pickTypedRank(v: string)
+    newTaxonRank = v
+  action clearNewTaxon
+    newTaxonTyped = false
+    newTaxonName = ""
+    newTaxonRank = ""
+    newTaxonKingdom = ""
+    newTaxonLabel = ""
+  action editNotes(v: string)
+    newNotes = v
+  action pickNewLicense(v: string)
+    newLicense = v
+  action saveNew
+    if canSave
+      send created = createObservation(newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown, newCrosspost)
+  action dropEditPhoto(key: string)
+    editOrder = editOrder.filter(k => k != key)
+    newPhotos = newPhotos.filter(p => p != key)
+  // Earlier is the photo before it swapping places with it.
+  action moveEditPhoto(i: number)
+    editOrder = swapNext(editOrder, i)
+  action saveEdit
+    if canUpdate
+      send updated = updateObservation(detail.uri, editOrder, newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown)
+  action afterUpdate
+    match updated
+      case some(r)
+        if r.ok
+          changed()
+      case none
+        newPhotos = newPhotos
+  // Saved: App opens the new observation in this form's place.
+  action afterCreate
+    match created
+      case some(r)
+        if r.ok
+          saved(r.did, r.rkey)
+      case none
+        newPhotos = newPhotos
+  view
+    // A pushed screen, not a sheet: Exact's web sheet grows with its content instead
+    // of scrolling, which would put Save off a short window. Back cancels.
+    column navigationKey=`${entryId}` navigationScroll="new-form" position="absolute" inset=0
+      header display="flex" flex-wrap="wrap" align-items="center" gap=8 padding="8px 16px"
+        text (mode == "edit" ? "Edit Observation" : (mode == "batchPhoto" ? "Batch Photo" : "New Observation")) role="heading" aria-level=2 flex=1
+        if mode == "batchPhoto"
+          button press=doneBatchPhoto buttonStyle="bordered-prominent" disabled=(not canDoneBatchPhoto) testId="batch-photo-done"
+            text "Done"
+        if mode == "edit"
+          button press=saveEdit buttonStyle="bordered-prominent" disabled=(not canUpdate) testId="edit-save"
+            text (pending(updated) ? "Saving…" : "Save")
+        if mode == "new"
+          button press=saveNew buttonStyle="bordered-prominent" disabled=(not canSave) testId="new-save"
+            text (pending(created) ? "Saving…" : "Save")
+      list id="new-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        if mode == "new" and createError != "" and not pending(created)
+          section
+            row
+              text createError color="-exact-system-red" flex=1 min-width=0 testId="new-error"
+        if mode == "edit" and updateError != "" and not pending(updated)
+          section
+            row
+              text updateError color="-exact-system-red" flex=1 min-width=0 testId="edit-error"
+        if mode == "batchPhoto"
+          section
+            header
+              text "Photo"
+            for f in photoFacts key=f.path
+              row padding-top=8 padding-bottom=8
+                if f.thumb != ""
+                  image f.thumb alt="" width="6rem" height="6rem" object-fit="cover" border-radius=8
+            footer
+              text (pending(newFacts) ? "Reading your photo…" : "Its date and place fill in below. Done keeps what you set for this photo.")
+        else
+          section
+            header
+              text "Photos"
+            if mode == "edit" and editPhotos.length > 0
+              row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
+                for p, n in editPhotos key=p.key
+                  column gap=4 align-items="center" testId=`edit-photo-item-${n}`
+                    button press=dropEditPhoto(p.key) aria-label=`Remove photo ${n + 1}` appearance="none" testId=`edit-photo-${n}`
+                      if p.thumb != ""
+                        image p.thumb width=72 height=72 object-fit="cover" border-radius=8
+                      else
+                        column width=72 height=72 border-radius=8 background-color="-exact-secondary-fill" justify-content="center" align-items="center"
+                          image "symbol:photo" color="-exact-secondary-label"
+                    if editPhotos.length > 1
+                      row gap=4
+                        button press=moveEditPhoto(n - 1) disabled=(n == 0) aria-label=`Move photo ${n + 1} earlier` testId=`edit-photo-earlier-${n}`
+                          image "symbol:back"
+                        button press=moveEditPhoto(n) disabled=(n == editPhotos.length - 1) aria-label=`Move photo ${n + 1} later` testId=`edit-photo-later-${n}`
+                          image "symbol:forward-chevron"
+            if mode != "edit" and photoFacts.length > 0
+              row gap=8 flex-wrap="wrap" padding-top=8 padding-bottom=8
+                for f, n in photoFacts key=f.path
+                  button press=removePhoto(f.path) aria-label=`Remove photo ${n + 1}` appearance="none" testId=`new-photo-${n}`
+                    if f.thumb != ""
+                      image f.thumb width=72 height=72 object-fit="cover" border-radius=8
+                    else
+                      column width=72 height=72 border-radius=8 background-color="-exact-secondary-fill" justify-content="center" align-items="center"
+                        image "symbol:photo" color="-exact-secondary-label"
+            row
+              button press=choosePhotos testId="new-add-photos"
+                text (newPhotos.length > 0 or (mode == "edit" and editPhotos.length > 0) ? "Add More Photos" : "Add Photos")
+              input type="file" accept="image/*" multiple=true id="new-photos" testId="new-photos" display="none" change=addPhotos
+            footer
+              text (pending(newFacts) ? "Reading your photos…" : (newPhotos.length > 0 or (mode == "edit" and editPhotos.length > 0) ? "Tap a photo to remove it." : (mode == "edit" ? "" : "The first photo’s date and place fill in below."))) testId="new-photos-note"
+        section
+          header
+            text "Species"
+          if newTaxonName != ""
+            row
+              column flex=1 min-width=0 gap=2
+                text newTaxonLabel testId="new-taxon"
+                text capitalized(newTaxonRank) font="-exact-footnote" color="-exact-secondary-label"
+              button press=clearNewTaxon aria-label="Change species" testId="new-taxon-clear"
+                image "symbol:close"
+            if newTaxonTyped
+              row flex-wrap="wrap" gap=8
+                text "Kingdom" flex=1
+                select value=newTaxonKingdom change=pickTypedKingdom aria-label="Kingdom of the name" testId="new-taxon-kingdom"
+                  option "Choose…" value=""
+                  for k in kingdoms key=k.value
+                    option k.label value=k.value
+              row flex-wrap="wrap" gap=8
+                text "Rank (optional)" flex=1
+                select value=newTaxonRank change=pickTypedRank aria-label="Rank of the name" testId="new-taxon-rank"
+                  option "Not given" value=""
+                  for r in ranks key=r
+                    option capitalized(r) value=r
+          else
+            for sg, n in photoSuggestions key=sg.scientificName
+              if sg.above != ""
+                text sg.above font="-exact-footnote" color="-exact-secondary-label" testId="suggestion-species-label"
+              row press=pickTaxon(sg.scientificName, sg.rank, sg.kingdom, bothNames(sg.commonName, sg.scientificName, sciFirst))
+                role="button" tabindex=0 flex-wrap="wrap" align-items="center" gap=8 testId=`suggestion-${n}`
+                TaxonThumb(photo=sg.photo, testId=`suggestion-photo-${n}`)
+                text bothNames(sg.commonName, sg.scientificName, sciFirst) color="-exact-link" flex=1 min-width=0 testId=`suggestion-name-${n}`
+                text (sg.fallback ? `${capitalized(sg.rank)} · ${sg.confidence}% likely` : sg.inRange ? `${sg.confidence}%` : `${sg.confidence}% · out of range`) color="-exact-secondary-label" testId=`suggestion-score-${n}`
+            row
+              input type="search" value=newTaxonQuery input=searchNewTaxon placeholder="Search for a species" aria-label="Search for a species"
+                flex=1 min-width=0 testId="new-taxon-search"
+            for t, n in newFound key=`${t.kingdom}/${t.name}`
+              row press=pickTaxon(t.scientificName, t.rank, t.kingdom, bothNames(t.commonName, t.scientificName, sciFirst))
+                role="button" tabindex=0 flex-wrap="wrap" align-items="center" gap="2px 8px" testId=`new-found-${n}`
+                TaxonThumb(photo=t.photo, testId="")
+                text bothNames(t.commonName, t.scientificName, sciFirst) color="-exact-link" flex=1 min-width=0
+                if t.synonym != ""
+                  text `syn. ${t.synonym}` font="-exact-footnote" color="-exact-secondary-label"
+            if newTaxonQuery.trim().length >= 2 and not pending(newFound)
+              row press=useTypedName role="button" tabindex=0 testId="new-taxon-typed"
+                text `Use “${newTaxonQuery.trim()}” as typed` color="-exact-link" flex=1 min-width=0
+          footer
+            text (needsKingdom ? "A name that isn’t in the taxonomy needs its kingdom." : newTaxonName != "" ? "" : (pending(newSuggestions) ? "Looking at your photo…" : (photoSuggestions.length > 0 ? "Suggestions from your first photo." : "Leave it empty if you don’t know: others can identify it.")))
+        section
+          header
+            text "When"
+          row flex-wrap="wrap" gap=8
+            text "Day" flex=1
+            input type="date" value=newDayShown change=setNewDate aria-label="Day observed" testId="new-date"
+          row flex-wrap="wrap" gap=8
+            text "Time" flex=1
+            input type="time" value=newTimeShown change=setNewTime aria-label="Time observed" testId="new-time"
+          row flex-wrap="wrap" gap=8
+            text "Last day (optional)" flex=1
+            input type="date" value=newEndDate change=setNewEndDate aria-label="Last day observed" testId="new-end-date"
+          row flex-wrap="wrap" gap=8
+            text "Time zone" flex=1
+            select value=newZoneShown change=pickZone aria-label="Time zone" testId="new-zone"
+              option "This device’s" value="local"
+              for z in utcOffsets key=z
+                option `UTC${z}` value=z
+          footer
+            text (endBeforeStart ? "The last day can’t be before the first." : (newEndDate != "" ? "Over several days: the time isn’t kept." : (newDate == "" and newTime == "" and photoTakenAt != "" ? "From the photo." : "")))
+              color=(endBeforeStart ? "-exact-system-red" : "-exact-secondary-label") testId="new-date-note"
+        section
+          header
+            text "Where"
+          if newHasPlace
+            exact-map latitude=newLatShown longitude=newLngShown zoomLevel=some(pinPlaced and pinLat == 20 and pinLng == 0 ? 2 : 14)
+              markers=some([MapMarker(id="new", latitude=newLatShown, longitude=newLngShown, title=none, badge=none, zIndex=none, image=none)]) moveend=formMapMoved
+              height=220 width="100%" border-radius=10 overflow="hidden" testId="new-map" aria-label="Map: drag to place the observation"
+            row flex-wrap="wrap" gap=8
+              text "Location" flex=1
+              text `${newLatShown.toFixed(4)}, ${newLngShown.toFixed(4)}${newUncertaintyShown > 0 ? ` (±${newUncertaintyShown} m)` : ""}` color="-exact-secondary-label" testId="new-place"
+          row
+            button press=useMyLocation disabled=pending(located) testId="new-locate"
+              text (pending(located) ? "Finding You…" : "Use My Location")
+          if not newHasPlace
+            row
+              button press=placeOnMap testId="new-place-on-map"
+                text "Place on a Map"
+          footer
+            text (locateError != "" ? locateError : (pinPlaced ? "Move the map to put the pin where you saw it." : (photoHasPlace ? "From the photo. Move the map to change it." : (mode == "batchPhoto" ? "No place yet: put it on the map, or place the batch at your location." : "A place is required.")))) testId="new-place-note"
+        if mode != "batchPhoto"
+          section
+            header
+              text "Quantity"
+            row flex-wrap="wrap" gap=8
+              input type="text" value=newQuantity input=editQuantity placeholder="e.g. 1, 12, or 10–100" aria-label="Quantity"
+                flex="1 1 8rem" min-width=0 testId="new-quantity"
+              select value=newQuantityType change=pickQuantityType aria-label="Quantity type" testId="new-quantity-type"
+                option "Individuals" value="individuals"
+                option "Percent cover" value="percent-cover"
+        section
+          header
+            text "Notes"
+          row
+            textarea value=newNotes input=editNotes placeholder="What you noticed" aria-label="Notes" flex=1 min-width=0 testId="new-notes"
+        if mode != "batchPhoto"
+          section
+            header
+              text "Also Recorded On"
+            for l, n in newLinks key=l
+              row gap=8 align-items="center"
+                text l flex=1 min-width=0 overflow-wrap="break-word" testId=`new-link-${n}`
+                button press=removeLink(l) aria-label=`Remove link ${n + 1}` testId=`new-link-remove-${n}`
+                  image "symbol:close"
+            row gap=8 align-items="center"
+              input type="text" value=newLinkDraft input=editLinkDraft placeholder="https://www.inaturalist.org/observations/123456789"
+                aria-label="Link to the same sighting elsewhere" flex=1 min-width=0 testId="new-link-draft"
+              button press=addLink disabled=(not canAddLink) testId="new-link-add"
+                text "Add"
+            footer
+              text (linkProblem != "" ? linkProblem : (newLinks.length >= 10 ? "At most 10 links." : "The same sighting on another site: an https:// or at:// link."))
+                color=(linkProblem != "" ? "-exact-system-red" : "-exact-secondary-label") testId="new-link-note"
+        if inatLinked and mode == "new"
+          section
+            row
+              text "Also post to iNaturalist" flex=1 min-width=0
+              input type="checkbox" checked=newCrosspost change=setNewCrosspost aria-label="Also post to iNaturalist" testId="new-crosspost"
+        if mode != "batchPhoto"
+          section
+            header
+              text "License"
+            row flex-wrap="wrap" gap=8
+              text (mode == "edit" ? "Photos you add" : "Photos and record") flex=1
+              select value=newLicenseShown change=pickNewLicense aria-label="License" testId="new-license"
+                option "None" value=""
+                for l in licenses key=l.value
+                  option l.label value=l.value
+
 // What the add button offers: a photo from the camera app (on a phone), photos
 // from the library, or no photo. Each starts a new observation.
 component AddMenu
@@ -2453,9 +2465,10 @@ component TaxonCardLink
 component TaxonThumb
   props
     photo: string
+    testId: string
   view
     if photo != ""
-      image photo alt="" width="2.5rem" height="2.5rem" flex-shrink=0 object-fit="cover" border-radius=6 background-color="-exact-secondary-fill"
+      image photo alt="" width="2.5rem" height="2.5rem" flex-shrink=0 object-fit="cover" border-radius=6 background-color="-exact-secondary-fill" testId=testId
 
 component TaxonLinkRow
   props
@@ -2466,7 +2479,7 @@ component TaxonLinkRow
   view
     link href=path("taxon", t.kingdom, t.name) testId=testId
       row gap=12 align-items="center" flex=1 min-width=0
-        TaxonThumb(photo=t.photo)
+        TaxonThumb(photo=t.photo, testId="")
         column flex=1 min-width=0 gap=2
           text leadName(t.commonName, t.scientificName, sciFirst) testId=`${testId}-name`
           text (otherName(t.commonName, t.scientificName, sciFirst) != "" ? `${capitalized(t.rank)} · ${otherName(t.commonName, t.scientificName, sciFirst)}` : capitalized(t.rank)) font="-exact-footnote" color="-exact-secondary-label"

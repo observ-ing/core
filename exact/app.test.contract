@@ -875,8 +875,8 @@ test "a photo's EXIF fills in when and where, the model suggests, and it saves"
   expect text "new-place" == "37.7700, -122.2800 (±12 m)"
   expect enabled "new-save"
   // A suggestion shows its taxon's picture when it has one.
-  expect state newSuggestions.0.photo == "http://127.0.0.1:8787/media/thumb/did:plc:fixture/bafynewt"
-  expect state newSuggestions.1.photo == ""
+  expect tree has "suggestion-photo-0"
+  expect tree missing "suggestion-photo-1"
   tap "suggestion-0"
   expect text "new-taxon" == "Eastern Newt · Notophthalmus viridescens"
   type "new-notes" "Under a log by the creek."
@@ -1264,9 +1264,10 @@ test "with cross-posting on, a new observation goes to iNaturalist too"
   tap "home-new-observation"
   tap "home-add-blank"
   clock settle
-  expect state newCrosspost == true
   tap "new-place-on-map"
   tap "new-save"
+  // On by the account's preference: the save asks for the cross-post.
+  expect sent createObservation.15 == true
   clock data
   clock settle
   expect text "crosspost-status" == "Posting to iNaturalist…"
