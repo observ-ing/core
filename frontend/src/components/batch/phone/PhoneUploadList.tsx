@@ -16,7 +16,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import {
   coverImageSx,
-  thumbnailFrameSx,
+  rowThumbSx,
   touchTarget,
   touchTargetLarge,
   panelRadius,
@@ -49,7 +49,7 @@ export interface PhoneUploadListProps {
 
 function Thumbnail({ observation }: { observation: BatchObservation }) {
   return (
-    <Box sx={{ width: 56, height: 56, flexShrink: 0, ...thumbnailFrameSx }}>
+    <Box sx={rowThumbSx}>
       <Box component="img" src={observation.photos[0]?.previewUrl} alt="" sx={coverImageSx} />
     </Box>
   );
