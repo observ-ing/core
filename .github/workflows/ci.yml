@@ -247,6 +247,9 @@ jobs:
       - run: bun sync.ts --check
         working-directory: exact
       - run: .github/scripts/retry.sh exact/deploy/setup-exact.sh
+      # The upload queue's unit tests (an in-memory app:/ filesystem).
+      - run: bun test queue.test.ts
+        working-directory: exact
       # app.ts's local-time Date follows the machine's zone, which a test's
       # `time-zone` line doesn't set: the tests expect UTC (exact/README.md).
       - run: bun exact.mjs test
