@@ -921,6 +921,7 @@ component App
     welcomed = true
     nav = select(nav, "account")
   action retryAll
+    refresh account
     refresh feed
     refresh home
     refresh detail
