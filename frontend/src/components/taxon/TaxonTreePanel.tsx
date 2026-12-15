@@ -31,6 +31,24 @@ function renderTreeItems(
   scientificNameFirst: boolean,
 ) {
   return items.map((item) => {
+    if (item.loadMoreFor) {
+      // Selecting this row (click or Enter) asks the explorer for the next
+      // page of its parent's children rather than navigating.
+      return (
+        <TreeItem
+          key={item.id}
+          itemId={item.id}
+          label={
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, py: 0.5 }}>
+              <Typography variant="body2" component="span" sx={{ color: "primary.main" }}>
+                {item.label}
+              </Typography>
+              {loadingNodeId === item.id && <CircularProgress size={14} />}
+            </Box>
+          }
+        />
+      );
+    }
     const thumb = thumbnails.get(String(item.label));
     const isSelected = item.id === selectedId;
     const names = orderTaxonNames(String(item.label), item.commonName, scientificNameFirst);
