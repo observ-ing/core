@@ -322,7 +322,7 @@ pub async fn enrich_occurrences(
                 (
                     name.as_str(),
                     picked_taxon_id(name, identifications),
-                    taxonomy_kingdom_hint(row.kingdom.as_deref(), identifications),
+                    taxonomy_kingdom_hint(name, row.kingdom.as_deref(), identifications),
                 )
             })
         })
@@ -425,18 +425,38 @@ pub async fn enrich_occurrences(
 /// name, and the kingdom hint.
 type TaxonLookup<'a> = (&'a str, Option<String>, Option<&'a str>);
 
-/// Kingdom hint for the GBIF lookup of an occurrence's community ID.
+/// Kingdom hint for the checklist lookup of an occurrence's community ID.
 ///
-/// GBIF can't disambiguate genus-level names without a kingdom hint
-/// (e.g. "Pinus" in plants vs. unrelated genera in other kingdoms), so
-/// fall back to any identification's kingdom when the occurrence row
-/// doesn't carry one. Identifications all share at least the LCA's
-/// ancestry, so any identification's kingdom is safe to use.
+/// The checklist can't tell homonyms apart without a kingdom ("Anisoptera"
+/// is both the dragonfly suborder and a genus of dipterocarp trees). Taken,
+/// in order, from:
+///
+/// 1. an identification of the community ID's own name;
+/// 2. the occurrence row;
+/// 3. the other identifications, but only when every one that names a
+///    kingdom names the same one.
+///
+/// Other identifications can disagree with the community ID down to the
+/// kingdom: one dragonfly observation also carries a "Tracheophyta" ID for
+/// the plant it's perched on, and taking that kingdom filed "Anisoptera"
+/// under the trees. With no agreed kingdom there's no hint, and a homonym
+/// stays unresolved rather than resolving to the wrong taxon.
 fn taxonomy_kingdom_hint<'a>(
+    effective_name: &str,
     occurrence_kingdom: Option<&'a str>,
     identifications: &'a [IdentificationRow],
 ) -> Option<&'a str> {
-    occurrence_kingdom.or_else(|| identifications.iter().find_map(|id| id.kingdom.as_deref()))
+    let of_name = identifications
+        .iter()
+        .filter(|id| id.scientific_name == effective_name)
+        .find_map(|id| id.kingdom.as_deref());
+    of_name.or(occurrence_kingdom).or_else(|| {
+        let mut kingdoms = identifications
+            .iter()
+            .filter_map(|id| id.kingdom.as_deref());
+        let first = kingdoms.next()?;
+        kingdoms.all(|k| k == first).then_some(first)
+    })
 }
 
 /// Taxon id (`gbif:NNN` / `col:ID`) named by an identification of the
@@ -810,5 +830,81 @@ mod tests {
         assert!(summary.handle.is_none());
         assert!(summary.display_name.is_none());
         assert!(summary.avatar.is_none());
+    }
+
+    fn ident(name: &str, kingdom: Option<&str>) -> IdentificationRow {
+        IdentificationRow {
+            uri: format!("at://did:plc:test/bio.lexicons.temp.v0-1.identification/{name}"),
+            cid: "cid".into(),
+            did: "did:plc:test".into(),
+            subject_uri: "at://did:plc:test/bio.lexicons.temp.v0-1.occurrence/1".into(),
+            subject_cid: "cid".into(),
+            scientific_name: name.into(),
+            taxon_rank: None,
+            identification_qualifier: None,
+            taxon_id: None,
+            identification_verification_status: None,
+            type_status: None,
+            date_identified: Utc::now(),
+            kingdom: kingdom.map(str::to_string),
+            phylum: None,
+            class: None,
+            order_: None,
+            family: None,
+            genus: None,
+        }
+    }
+
+    #[test]
+    fn kingdom_hint_ignores_a_disagreeing_id_in_another_kingdom() {
+        // The newest ID is the plant the dragonfly is perched on; the
+        // community ID's own identification says Animalia.
+        let ids = [
+            ident("Tracheophyta", Some("Plantae")),
+            ident("Anisoptera", Some("Animalia")),
+            ident("Celithemis martha", Some("Animalia")),
+        ];
+        assert_eq!(
+            taxonomy_kingdom_hint("Anisoptera", None, &ids),
+            Some("Animalia")
+        );
+    }
+
+    #[test]
+    fn kingdom_hint_prefers_the_community_id_over_the_occurrence() {
+        let ids = [ident("Anisoptera", Some("Animalia"))];
+        assert_eq!(
+            taxonomy_kingdom_hint("Anisoptera", Some("Plantae"), &ids),
+            Some("Animalia")
+        );
+    }
+
+    #[test]
+    fn kingdom_hint_falls_back_to_the_occurrence() {
+        let ids = [ident("Anisoptera", None), ident("Quercus", Some("Plantae"))];
+        assert_eq!(
+            taxonomy_kingdom_hint("Anisoptera", Some("Animalia"), &ids),
+            Some("Animalia")
+        );
+    }
+
+    #[test]
+    fn kingdom_hint_takes_other_ids_only_when_they_agree() {
+        let agree = [
+            ident("Anisoptera", None),
+            ident("Celithemis martha", Some("Animalia")),
+            ident("Libellulidae", Some("Animalia")),
+        ];
+        assert_eq!(
+            taxonomy_kingdom_hint("Anisoptera", None, &agree),
+            Some("Animalia")
+        );
+
+        let disagree = [
+            ident("Anisoptera", None),
+            ident("Tracheophyta", Some("Plantae")),
+            ident("Celithemis martha", Some("Animalia")),
+        ];
+        assert_eq!(taxonomy_kingdom_hint("Anisoptera", None, &disagree), None);
     }
 }
