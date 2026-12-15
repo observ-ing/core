@@ -277,6 +277,12 @@ export async function submitObservation(
     /** One of the user's own observations whose photos this one shares. */
     duplicateOf?: string;
     photoOrder?: PhotoOrderEntry[];
+    /**
+     * The new observation's record key: a TID chosen once per draft and sent
+     * on every attempt, so a retry updates what an earlier attempt created
+     * instead of creating it again.
+     */
+    rkey?: string;
   },
 ): Promise<{ uri: string; cid: string }> {
   return fetchApi(`${API_BASE}/api/occurrences`, "Failed to submit", {

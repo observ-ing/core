@@ -4,6 +4,7 @@
 // - data/lexicons.json: the record schemas (lexicons/**/*.json), one list sorted by id, for Lexicons.
 // - data/transparency.json: the hosting costs (frontend/src/data/transparency.json, which
 //   .github/workflows/transparency.yml rewrites each month), for Transparency.
+// - shared/tid.ts: the record keys new observations are sent with (frontend/src/lib/tid.ts).
 // `bun sync.ts`; `--check` exits 1 when any of them differs.
 import { readdirSync, readFileSync, rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 
@@ -21,6 +22,7 @@ const lexicons = readdirSync(`${repo}/lexicons`, { recursive: true, encoding: 'u
   .sort((a, b) => a.id.localeCompare(b.id));
 want.set('data/lexicons.json', `${JSON.stringify(lexicons, null, 2)}\n`);
 want.set('data/transparency.json', readFileSync(`${repo}/frontend/src/data/transparency.json`, 'utf8'));
+want.set('shared/tid.ts', readFileSync(`${repo}/frontend/src/lib/tid.ts`, 'utf8'));
 
 const bindings = existsSync(`${import.meta.dir}/bindings`) ? readdirSync(`${import.meta.dir}/bindings`).map((f) => `bindings/${f}`) : [];
 const extra = bindings.filter((p) => !want.has(p));
@@ -36,5 +38,6 @@ if (check) {
 rmSync(`${import.meta.dir}/bindings`, { recursive: true, force: true });
 mkdirSync(`${import.meta.dir}/bindings`);
 mkdirSync(`${import.meta.dir}/data`, { recursive: true });
+mkdirSync(`${import.meta.dir}/shared`, { recursive: true });
 for (const [p, text] of want) writeFileSync(`${import.meta.dir}/${p}`, text);
-console.log(`synced ${want.size} files: bindings/, data/lexicons.json, data/transparency.json`);
+console.log(`synced ${want.size} files: bindings/, data/lexicons.json, data/transparency.json, shared/tid.ts`);

@@ -32,6 +32,8 @@ use jacquard_common::types::string::AtUri;
 use std::str::FromStr;
 
 use super::auto_id;
+
+mod upsert;
 use super::remarks::{self, PreparedRemark, RemarkTerm};
 
 #[derive(Deserialize, TS, ToSchema)]
@@ -106,6 +108,14 @@ pub struct CreateOccurrenceRequest {
     /// index. Every entry of `images` must appear in it exactly once.
     #[ts(optional)]
     photo_order: Option<Vec<PhotoOrderEntry>>,
+    /// Record key for the new occurrence, a TID the client chose once for
+    /// this draft and sends on every attempt to create it. When the caller's
+    /// repo already holds an occurrence at this key (an earlier attempt got
+    /// through, though its response never arrived), the request is applied to
+    /// that occurrence instead of creating another. Omitted, the server
+    /// chooses a key.
+    #[ts(optional)]
+    rkey: Option<String>,
 }
 
 impl RemarkTexts for CreateOccurrenceRequest {
@@ -134,7 +144,7 @@ pub struct ExternalRecordInput {
     service: Option<String>,
 }
 
-#[derive(Deserialize, TS, ToSchema)]
+#[derive(Clone, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "bindings/")]
 pub struct ImageUpload {
@@ -145,8 +155,19 @@ pub struct ImageUpload {
     mime_type: String,
 }
 
+impl ImageUpload {
+    /// The image's bytes, decoded from `data`.
+    fn decoded(&self) -> Result<Vec<u8>, AppError> {
+        use base64::Engine;
+
+        base64::engine::general_purpose::STANDARD
+            .decode(&self.data)
+            .map_err(|e| AppError::BadRequest(format!("Invalid base64 image data: {e}")))
+    }
+}
+
 /// One photo in an edit's `photoOrder`.
-#[derive(Debug, PartialEq, Eq, Deserialize, TS, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "bindings/")]
 pub enum PhotoOrderEntry {
@@ -250,6 +271,11 @@ trait RemarkTexts {
 /// record reaches the firehose and is indexed. With `duplicateOf`, it shares
 /// photos with one of the caller's existing occurrences instead of copying
 /// them.
+///
+/// With an `rkey` the caller's repo already holds, the request is a retry:
+/// it is applied to the existing occurrence like an edit, so the occurrence
+/// ends up matching the request, and nothing is created twice. Photos already
+/// on the occurrence are recognized by content and not uploaded again.
 #[utoipa::path(
     post,
     path = "/api/occurrences",
@@ -262,6 +288,7 @@ trait RemarkTexts {
         (status = 401, description = "Not signed in, or the session expired", body = ErrorResponse),
         (status = 403, description = "`duplicateOf` names someone else's occurrence", body = ErrorResponse),
         (status = 404, description = "`duplicateOf` names an occurrence that isn't indexed", body = ErrorResponse),
+        (status = 409, description = "A retry's occurrence changed while it was being applied", body = ErrorResponse),
     )
 )]
 pub async fn create_occurrence(
@@ -279,6 +306,7 @@ pub async fn create_occurrence(
         None => None,
     };
     let remark_texts = body.normalized_remarks()?;
+    let client_rkey = upsert::parse_client_rkey(body.rkey.as_deref())?;
     let images = body.images.as_deref().unwrap_or(&[]);
     if let Some(order) = &body.photo_order {
         check_photo_order(order, images.len())?;
@@ -303,6 +331,27 @@ pub async fn create_occurrence(
     // Restore OAuth session for AT Protocol operations
     let (agent, did_parsed) = auth::require_agent(&state.oauth_client, &user.did).await?;
 
+    // A retry finds the occurrence an earlier attempt wrote. Checked before
+    // anything is uploaded or written, so a retry leaves nothing behind.
+    if let Some(rkey) = &client_rkey {
+        let at_uri = occurrence_at_uri(&user.did, rkey)?;
+        if let Some(existing) = auth::find_at_record(&agent, did_parsed.clone(), &at_uri).await? {
+            let retry = upsert::Retry {
+                state: &state,
+                agent: &agent,
+                did: did_parsed,
+                user_did: &user.did,
+                body: &body,
+                license,
+                remark_texts,
+                duplicate_of: duplicate_of.as_ref(),
+                at_uri,
+                rkey,
+            };
+            return retry.apply(existing).await.map(Json);
+        }
+    }
+
     // The photos of the occurrence being duplicated, which the new one may
     // share: looked up before anything is uploaded, so a source that can't be
     // read leaves nothing behind on the PDS.
@@ -325,8 +374,9 @@ pub async fn create_occurrence(
 
     // Remarks are written before the occurrence that references them (see
     // `remarks`), and each names the occurrence as its subject, so the
-    // occurrence's record key is chosen here rather than by the PDS.
-    let rkey = Tid::now_0();
+    // occurrence's record key is chosen here (or by the client) rather than
+    // by the PDS.
+    let rkey = client_rkey.clone().unwrap_or_else(Tid::now_0);
     let occurrence_uri = format!("at://{}/{}/{}", user.did, OccurrenceRecord::NSID, rkey);
     let mut remark_ids = RemarkIds::default();
     let mut remark_uris = Vec::new();
@@ -362,14 +412,46 @@ pub async fn create_occurrence(
     // observing-ingester to parse the same record into DB rows — we no longer
     // do that here, so there is a single writer for the occurrences and
     // associated media state.
-    let resp = auth::create_at_record_with_rkey(
+    let resp = match auth::create_at_record_with_rkey(
         &agent,
-        did_parsed,
+        did_parsed.clone(),
         OccurrenceRecord::NSID,
         Some(rkey.as_str()),
         record_value,
     )
-    .await?;
+    .await
+    {
+        Ok(resp) => resp,
+        // The record is there anyway: a concurrent attempt with the same key
+        // got past the check above first, or this write reached the PDS but
+        // its response didn't. Either way the identification, private data
+        // and cross-post may still be missing, so finish as a retry would.
+        // A concurrent attempt's photos and remarks stand; this attempt's are
+        // left unreferenced.
+        Err(e) if client_rkey.is_some() => {
+            let at_uri = occurrence_at_uri(&user.did, &rkey)?;
+            let Ok(Some(existing)) =
+                auth::find_at_record(&agent, did_parsed.clone(), &at_uri).await
+            else {
+                return Err(e);
+            };
+            info!(uri = %occurrence_uri, "Occurrence created despite the failed write");
+            let retry = upsert::Retry {
+                state: &state,
+                agent: &agent,
+                did: did_parsed,
+                user_did: &user.did,
+                body: &body,
+                license,
+                remark_texts,
+                duplicate_of: duplicate_of.as_ref(),
+                at_uri,
+                rkey: &rkey,
+            };
+            return retry.apply(existing).await.map(Json);
+        }
+        Err(e) => return Err(e),
+    };
 
     let uri = resp.uri.to_string();
     let cid = resp.cid.as_ref().to_string();
@@ -399,6 +481,7 @@ pub async fn create_occurrence(
                 body.taxon_id.as_deref(),
                 &uri,
                 &cid,
+                Some(rkey.as_str()),
             )
             .await?;
         }
@@ -781,6 +864,7 @@ pub async fn update_occurrence(
             body.taxon_id.as_deref(),
             &uri,
             &cid,
+            None,
         )
         .await?;
     }
@@ -805,8 +889,6 @@ async fn upload_media_records(
     images: &[ImageUpload],
     license: Option<&str>,
 ) -> Result<(Vec<BlobEntry>, Vec<Option<StrongRef>>), AppError> {
-    use base64::Engine;
-
     // Check every photo before uploading any, so one that's too large doesn't
     // leave the photos ahead of it orphaned on the PDS.
     check_image_sizes(images)?;
@@ -815,9 +897,7 @@ async fn upload_media_records(
     let mut media_refs = Vec::with_capacity(images.len());
 
     for img in images {
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(&img.data)
-            .map_err(|e| AppError::BadRequest(format!("Invalid base64 image data: {e}")))?;
+        let bytes = img.decoded()?;
         let size = bytes.len();
         let blob_resp = agent
             .api
@@ -1083,6 +1163,12 @@ fn existing_media_refs(existing: &serde_json::Value) -> &[serde_json::Value] {
 
 /// Parse `uri` as one of `user_did`'s own occurrences, for a request to
 /// `action` it: a request naming someone else's is refused.
+/// The AT URI of the caller's occurrence at `rkey`.
+fn occurrence_at_uri(user_did: &str, rkey: &Tid) -> Result<AtUri, AppError> {
+    let uri = format!("at://{user_did}/{}/{rkey}", OccurrenceRecord::NSID);
+    AtUri::from_str(&uri).map_err(|e| AppError::Internal(format!("Invalid occurrence URI: {e}")))
+}
+
 fn own_occurrence_uri(uri: &str, user_did: &str, action: &str) -> Result<AtUri, AppError> {
     let at_uri = AtUri::from_str(uri).map_err(|_| AppError::BadRequest("Invalid AT URI".into()))?;
     if at_uri.authority().as_str() != user_did {
@@ -1527,6 +1613,11 @@ fn is_supported_external_record_uri(uri: &str) -> bool {
 /// upsert (needed to satisfy the FK on `identifications.subject_uri`) is
 /// guaranteed to run first.
 ///
+/// A new occurrence's first identification takes the occurrence's own record
+/// key (`rkey`; keys are unique only within a collection), so a retried
+/// create can tell whether an earlier attempt wrote it. Later ones pass
+/// `None` and get a key from the PDS.
+///
 /// Returns the identification's AT URI, or `None` if writing it failed.
 #[allow(clippy::too_many_arguments)]
 async fn create_auto_identification(
@@ -1539,6 +1630,7 @@ async fn create_auto_identification(
     user_taxon_id: Option<&str>,
     occurrence_uri: &str,
     occurrence_cid: &str,
+    rkey: Option<&str>,
 ) -> Result<Option<String>, AppError> {
     let id_value = auto_id::build_identification_record(
         state,
@@ -1552,7 +1644,15 @@ async fn create_auto_identification(
     .await?;
     let id_did = atrium_api::types::string::Did::new(user_did.to_string())
         .map_err(|e| AppError::Internal(format!("Invalid DID: {e}")))?;
-    match auth::create_at_record(agent, id_did, auto_id::identification_nsid(), id_value).await {
+    match auth::create_at_record_with_rkey(
+        agent,
+        id_did,
+        auto_id::identification_nsid(),
+        rkey,
+        id_value,
+    )
+    .await
+    {
         Ok(id_resp) => {
             info!(uri = %id_resp.uri, "Auto-created identification (PDS); awaiting ingester");
             Ok(Some(id_resp.uri.to_string()))
