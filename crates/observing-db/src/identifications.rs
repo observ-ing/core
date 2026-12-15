@@ -155,11 +155,20 @@ pub async fn get_community_id(
     Ok(row.and_then(|r| r.scientific_name))
 }
 
+/// An occurrence's community ID: the winning name, and the taxon
+/// `observing-resolve-taxa` keyed it to, if it has yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommunityId {
+    pub scientific_name: String,
+    /// `gbif:NNN` / `col:ID`. Unlike the name, it tells homonyms apart.
+    pub accepted_taxon_key: Option<String>,
+}
+
 /// Get community IDs (winning taxon) for multiple occurrences (batch)
 pub async fn get_community_ids_for_occurrences(
     executor: impl sqlx::PgExecutor<'_>,
     uris: &[String],
-) -> Result<HashMap<String, String>, sqlx::Error> {
+) -> Result<HashMap<String, CommunityId>, sqlx::Error> {
     if uris.is_empty() {
         return Ok(HashMap::new());
     }
@@ -167,7 +176,7 @@ pub async fn get_community_ids_for_occurrences(
     let rows = sqlx::query!(
         r#"
         SELECT DISTINCT ON (occurrence_uri)
-            occurrence_uri as "occurrence_uri!", scientific_name
+            occurrence_uri as "occurrence_uri!", scientific_name, accepted_taxon_key
         FROM community_ids
         WHERE occurrence_uri = ANY($1)
         ORDER BY occurrence_uri, id_count DESC
@@ -179,7 +188,15 @@ pub async fn get_community_ids_for_occurrences(
 
     Ok(rows
         .into_iter()
-        .filter_map(|r| Some((r.occurrence_uri, r.scientific_name?)))
+        .filter_map(|r| {
+            Some((
+                r.occurrence_uri,
+                CommunityId {
+                    scientific_name: r.scientific_name?,
+                    accepted_taxon_key: r.accepted_taxon_key,
+                },
+            ))
+        })
         .collect())
 }
 

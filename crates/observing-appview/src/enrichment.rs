@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use atproto_identity::{IdentityResolver, Profile};
+use observing_db::identifications::CommunityId;
 use observing_db::quality::QualityIssue;
 use observing_db::taxon_uri::{self, TaxonRef};
 use observing_db::types::{CommentRow, IdentificationRow, InteractionRow, OccurrenceRow};
@@ -309,8 +310,8 @@ pub async fn enrich_occurrences(
 
     // Stage 2: Resolve taxonomy. A page often repeats a taxon, and the
     // taxonomy caches don't coalesce concurrent misses, so look each distinct
-    // (name, picked taxon id, kingdom hint) up once — in parallel — and share
-    // the result.
+    // (name, taxon id, kingdom hint) up once — in parallel — and share the
+    // result.
     let lookups: Vec<Option<TaxonLookup>> = rows
         .iter()
         .map(|row| {
@@ -318,10 +319,11 @@ pub async fn enrich_occurrences(
                 .get(&row.uri)
                 .map(Vec::as_slice)
                 .unwrap_or_default();
-            community_ids.get(&row.uri).map(|name| {
+            community_ids.get(&row.uri).map(|community_id| {
+                let name = community_id.scientific_name.as_str();
                 (
-                    name.as_str(),
-                    picked_taxon_id(name, identifications),
+                    name,
+                    lookup_taxon_id(community_id, identifications),
                     taxonomy_kingdom_hint(name, row.kingdom.as_deref(), identifications),
                 )
             })
@@ -364,7 +366,9 @@ pub async fn enrich_occurrences(
             .unwrap_or_default();
         let identification_count = identifications.len() as i64;
 
-        let community_id = community_ids.get(&row.uri).cloned();
+        let community_id = community_ids
+            .get(&row.uri)
+            .map(|community_id| community_id.scientific_name.clone());
         let effective_taxonomy = lookup.as_ref().map(|lookup| {
             effective_taxonomy(
                 lookup.0,
@@ -421,9 +425,28 @@ pub async fn enrich_occurrences(
 }
 
 /// What an occurrence's taxonomy lookup depends on: its community ID name,
-/// the taxon id (`gbif:NNN` / `col:ID`) an identification picked for that
-/// name, and the kingdom hint.
+/// the taxon id (`gbif:NNN` / `col:ID`) to look up first (see
+/// [`lookup_taxon_id`]), and the kingdom hint for a lookup by name.
 type TaxonLookup<'a> = (&'a str, Option<String>, Option<&'a str>);
+
+/// The taxon id to look an occurrence's community ID up by, ahead of its
+/// name: the key `observing-resolve-taxa` gave it, else one an
+/// identification of the name picked.
+///
+/// The resolver's key is what taxon pages and the explore filters already
+/// file the occurrence under, so the lineage shown agrees with them. It
+/// also covers IDs the name lookup can't: a homonym with no kingdom, keyed
+/// from an iNaturalist taxonID through Wikidata ("Anisoptera" with
+/// `inaturalist.org/taxa/47927`).
+fn lookup_taxon_id(
+    community_id: &CommunityId,
+    identifications: &[IdentificationRow],
+) -> Option<String> {
+    community_id
+        .accepted_taxon_key
+        .clone()
+        .or_else(|| picked_taxon_id(&community_id.scientific_name, identifications))
+}
 
 /// Kingdom hint for the checklist lookup of an occurrence's community ID.
 ///
@@ -906,5 +929,39 @@ mod tests {
             ident("Celithemis martha", Some("Animalia")),
         ];
         assert_eq!(taxonomy_kingdom_hint("Anisoptera", None, &disagree), None);
+    }
+
+    fn community_id(name: &str, key: Option<&str>) -> CommunityId {
+        CommunityId {
+            scientific_name: name.into(),
+            accepted_taxon_key: key.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn lookup_taxon_id_prefers_the_resolved_key() {
+        let mut picked = ident("Anisoptera", None);
+        picked.taxon_id = Some("https://www.catalogueoflife.org/data/taxon/WFZ".into());
+        assert_eq!(
+            lookup_taxon_id(&community_id("Anisoptera", Some("col:9WLT3")), &[picked]),
+            Some("col:9WLT3".into())
+        );
+    }
+
+    #[test]
+    fn lookup_taxon_id_falls_back_to_a_picked_taxon_id() {
+        let mut picked = ident("Anisoptera", None);
+        picked.taxon_id = Some("https://www.catalogueoflife.org/data/taxon/9WLT3".into());
+        assert_eq!(
+            lookup_taxon_id(&community_id("Anisoptera", None), &[picked]),
+            Some("col:9WLT3".into())
+        );
+        // An iNaturalist taxonID isn't one the checklist can look up.
+        let mut inat = ident("Anisoptera", None);
+        inat.taxon_id = Some("https://www.inaturalist.org/taxa/47927".into());
+        assert_eq!(
+            lookup_taxon_id(&community_id("Anisoptera", None), &[inat]),
+            None
+        );
     }
 }
