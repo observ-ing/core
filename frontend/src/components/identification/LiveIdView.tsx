@@ -20,7 +20,7 @@ import { openUploadModal, setPendingUploadFiles, addToast } from "../../store/ui
 import { InRangeIndicator } from "../common/InRangeIndicator";
 import { orderTaxonNames, useTaxonNameOrder } from "../../lib/taxonNames";
 import { CloseIconButton } from "../common/CloseIconButton";
-import { cornerPinSx, heroIconSx } from "../common/layoutSx";
+import { cornerPinSx, coverImageSx, heroIconSx } from "../common/layoutSx";
 
 /**
  * The black full-screen layer both the location gate and the camera view sit
@@ -228,7 +228,7 @@ export function LiveIdView() {
         muted
         autoPlay
         onPlaying={() => setReady(true)}
-        sx={{ width: "100%", height: "100%", objectFit: "cover" }}
+        sx={coverImageSx}
       />
 
       {/* Top gradient + close button */}
