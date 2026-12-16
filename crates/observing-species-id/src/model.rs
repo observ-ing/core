@@ -7,7 +7,7 @@ use crate::embeddings::SpeciesEmbeddings;
 use crate::error::{Result, SpeciesIdError};
 use crate::preprocessing;
 use crate::rollup::{RollupConfig, TaxonRollup};
-use crate::types::Identification;
+use crate::types::{CropBox, Identification};
 use ndarray::{Array1, Array4};
 use ort::session::{builder::GraphOptimizationLevel, Session};
 use ort::value::Value;
@@ -131,15 +131,19 @@ impl BioclipModel {
     /// selection. Missing lat/lon or missing index falls back to visual-only
     /// ranking.
     ///
+    /// `crop`, when given, restricts identification to that region of the
+    /// image; the caller validates it with [`CropBox::validate`].
+    ///
     /// Returns the top-K species suggestions sorted by descending confidence,
     /// plus a broader taxon when no species is confident (see [`TaxonRollup`]).
     pub fn identify(
         &self,
         image_bytes: &[u8],
+        crop: Option<&CropBox>,
         lat_lon: Option<(f64, f64)>,
         limit: usize,
     ) -> Result<Identification> {
-        let input_tensor = preprocessing::preprocess_image(image_bytes)?;
+        let input_tensor = preprocessing::preprocess_image(image_bytes, crop)?;
         let embedding = self.run_vision_encoder(input_tensor)?;
         let mut scores = self.species.similarities(&embedding).to_vec();
         let in_range = self.in_range_at(lat_lon);

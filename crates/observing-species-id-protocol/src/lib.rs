@@ -21,6 +21,55 @@ pub struct IdentifyRequest {
     /// Number of suggestions to return (default: 5)
     #[serde(default = "default_limit")]
     pub limit: usize,
+    /// Region of the image to identify. When absent the whole image is used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<CropBox>,
+}
+
+/// A rectangle within an image, in fractions of the image's width and height
+/// (0.0–1.0) with the origin at the top-left. Coordinates refer to the image
+/// as displayed, i.e. after its EXIF orientation is applied.
+///
+/// Fractions rather than pixels so a client can draw the box on a downscaled
+/// preview and send it alongside the full-resolution upload.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CropBox {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Slack allowed past the image edge, so a box computed in floating point on
+/// the client (e.g. `x + width = 1.0000001`) isn't rejected.
+const CROP_EDGE_TOLERANCE: f64 = 1e-6;
+
+impl CropBox {
+    /// Check that the box lies within the image and has a positive area.
+    /// The error is a message suitable for a 400 response.
+    pub fn validate(&self) -> Result<(), String> {
+        let Self {
+            x,
+            y,
+            width,
+            height,
+        } = *self;
+        if ![x, y, width, height].iter().all(|v| v.is_finite()) {
+            return Err("crop values must be finite numbers".into());
+        }
+        if x < 0.0 || y < 0.0 {
+            return Err("crop x and y must be at least 0".into());
+        }
+        if width <= 0.0 || height <= 0.0 {
+            return Err("crop width and height must be greater than 0".into());
+        }
+        if x + width > 1.0 + CROP_EDGE_TOLERANCE || y + height > 1.0 + CROP_EDGE_TOLERANCE {
+            return Err(
+                "crop must lie within the image (x + width and y + height at most 1)".into(),
+            );
+        }
+        Ok(())
+    }
 }
 
 fn default_limit() -> usize {
@@ -164,5 +213,32 @@ mod tests {
             serde_json::to_string(&fallback).unwrap(),
             r#"{"rank":"genus","scientificName":"Bombus","confidence":0.8,"kingdom":"Animalia","family":"Apidae"}"#
         );
+    }
+
+    fn crop(x: f64, y: f64, width: f64, height: f64) -> CropBox {
+        CropBox {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn validate_accepts_in_bounds_boxes() {
+        assert!(crop(0.0, 0.0, 1.0, 1.0).validate().is_ok());
+        assert!(crop(0.25, 0.5, 0.5, 0.5).validate().is_ok());
+        // Floating-point slop past the edge is tolerated.
+        assert!(crop(0.3, 0.0, 0.7000000001, 1.0).validate().is_ok());
+    }
+
+    #[test]
+    fn validate_rejects_bad_boxes() {
+        assert!(crop(-0.1, 0.0, 0.5, 0.5).validate().is_err());
+        assert!(crop(0.0, 0.0, 0.0, 0.5).validate().is_err());
+        assert!(crop(0.0, 0.0, 0.5, -0.5).validate().is_err());
+        assert!(crop(0.6, 0.0, 0.5, 0.5).validate().is_err());
+        assert!(crop(0.0, 0.0, f64::NAN, 0.5).validate().is_err());
+        assert!(crop(0.0, 0.0, f64::INFINITY, 0.5).validate().is_err());
     }
 }

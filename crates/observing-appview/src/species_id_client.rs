@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use utoipa::ToSchema;
 
 pub use observing_species_id_protocol::{
-    IdentifyRequest, IdentifyResponse, RankFallback, TaxonRank,
+    CropBox, IdentifyRequest, IdentifyResponse, RankFallback, TaxonRank,
 };
 
 /// How long `/identify` may take end to end. The species-id services scale to
@@ -75,6 +75,7 @@ impl SpeciesIdClient {
     pub async fn identify(
         &self,
         image_base64: &str,
+        crop: Option<CropBox>,
         latitude: Option<f64>,
         longitude: Option<f64>,
         limit: Option<usize>,
@@ -86,6 +87,7 @@ impl SpeciesIdClient {
             latitude,
             longitude,
             limit: limit.unwrap_or(5),
+            crop,
         };
 
         let response = self
