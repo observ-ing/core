@@ -683,9 +683,12 @@ test "your own observation can be duplicated, sharing the photos it keeps"
   expect text "detail-title" == "Gavia"
   expect state detail.photos.length == 1
   expect state detail.photos.0.thumb == "http://127.0.0.1:8787/media/thumb/did:plc:fixturenaturalist/bafyedit1portrait"
-  // Show the identification section so its link isn't clipped by the tab bar.
-  scroll "identifications"
+  // Leave the detail after checking it: at a phone's width its first
+  // identification ends up half under the tab bar, and `scroll` only brings the
+  // section's heading into view (on CI's Linux fonts, not a Mac's).
+  tap "tab-account"
   clock settle
+  expect text "account-name" == "Test Naturalist"
 
 test "the theme can be set, and it's kept"
   at "/account"

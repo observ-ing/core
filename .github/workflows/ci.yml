@@ -26,6 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
@@ -232,9 +234,14 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.2'
-      - uses: actions/cache@v4
+      # The one Linux Exact cache. exact-verify, exact-android and exact-deploy
+      # restore it too, which works only with this exact path list (the cache's
+      # version hashes it), hence the anchor. Only main saves it: see "Caches"
+      # in docs/ci.md.
+      - id: exact-cache
+        uses: actions/cache/restore@v4
         with:
-          path: |
+          path: &exact-cache-paths |
             ~/src/exact
             ~/.cargo/registry
             ~/.cargo/git
@@ -246,7 +253,8 @@ jobs:
       # The app's copies of the bindings, lexicons and hosting costs match the repo's.
       - run: bun sync.ts --check
         working-directory: exact
-      - run: .github/scripts/retry.sh exact/deploy/setup-exact.sh
+      - id: setup
+        run: .github/scripts/retry.sh exact/deploy/setup-exact.sh
       # app.ts's local-time Date follows the machine's zone, which a test's
       # `time-zone` line doesn't set: the tests expect UTC (exact/README.md).
       - run: bun exact.mjs test
@@ -256,6 +264,13 @@ jobs:
           # A reused private web build does not restore .exact/typescript-inputs.json,
           # which test needs to discover the app's server on a fresh checkout.
           EXACT_NO_CACHE: '1'
+      # Saved even when a test fails: the toolchain and build are still good, and
+      # one broken test shouldn't leave every PR's Exact jobs cold.
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.setup.outcome == 'success' && steps.exact-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: *exact-cache-paths
+          key: exact-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
 
   # Exact's checker: every screen the tests reach, light and dark, at a phone's
   # and a desktop's width and at the largest text size, for accessibility and
@@ -269,16 +284,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.2'
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
-          path: |
-            ~/src/exact
-            ~/.cargo/registry
-            ~/.cargo/git
-            ~/.cargo/hermes-lean-sys
-            ~/.cache/exact
-            ~/.cache/ms-playwright
-            exact/target
+          path: *exact-cache-paths
           key: exact-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
       - run: .github/scripts/retry.sh exact/deploy/setup-exact.sh
       - id: verify
@@ -293,10 +301,24 @@ jobs:
         if: always()
         working-directory: exact
         run: |
+          # "1 problem" as well as "2 problems". The findings are the indented
+          # lines naming the tests that end on them.
+          result=$(grep -m1 -oE 'verify: (clean|[0-9]+ problems? \([^)]*\))' verify.log || true)
+          findings=$(grep -E '^  \("' verify.log | head -20 || true)
           {
             echo '### Exact verify'
             echo
-            grep -oE 'verify: (clean|[0-9]+ problems \([^)]*\))' verify.log | head -1 || echo 'verify did not report (see the log)'
+            echo "${result:-verify did not report (see the log)}"
+            if [ -n "$findings" ]; then
+              echo
+              echo '```'
+              echo "$findings"
+              echo '```'
+            fi
+            if printf '%s' "$findings" | grep -q 'px tap area'; then
+              echo
+              echo 'A tiny tap area at 390x844 is usually a control a test ends with half under the tab bar: end that test off the screen (`tap "tab-account"`). `scroll` can pass on a Mac and still fail on these fonts.'
+            fi
             echo
             echo 'Every finding is in the `exact-verify` artifact (`web-findings.txt`), with the screenshots it checked.'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -327,24 +349,22 @@ jobs:
       - name: Back off longer on Maven Central 429s
         # Gradle retries 429s and 5xx itself, but only 3 times from 1s; Maven
         # Central's rate limit outlasts that. 6 tries from 2s waits ~1 min.
+        # `max.tentatives`, not `max.retries`: Gradle renamed it before 5.0 and
+        # ignores the old name (a Dec 12 run gave up on a 429 in seconds).
         run: |
           mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}"
           cat >> "${GRADLE_USER_HOME:-$HOME/.gradle}/gradle.properties" <<'EOF'
           systemProp.org.gradle.internal.network.retry.max.attempts=6
           systemProp.org.gradle.internal.network.retry.initial.backOff=2000
-          systemProp.org.gradle.internal.repository.max.retries=6
+          systemProp.org.gradle.internal.repository.max.tentatives=6
           systemProp.org.gradle.internal.repository.initial.backoff=2000
           EOF
-      - uses: actions/cache@v4
+      # exact-test's cache (Exact's tools, crates and web build), restored only:
+      # an Android cache of its own would be another ~2 GB of the 10 GB.
+      - uses: actions/cache/restore@v4
         with:
-          path: |
-            ~/src/exact
-            ~/.cargo/registry
-            ~/.cargo/git
-            ~/.cargo/hermes-lean-sys
-            ~/.cache/exact
-            exact/target
-          key: exact-android-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
+          path: *exact-cache-paths
+          key: exact-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
       - run: .github/scripts/retry.sh exact/deploy/setup-exact.sh android
       - run: bun "$HOME/src/exact/scripts/exact.mjs" setup --check --platform android
       - name: Build release APK
@@ -373,16 +393,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.2'
-      - uses: actions/cache@v4
+      # exact-macos's cache, restored only (see there).
+      - uses: actions/cache/restore@v4
         with:
-          path: |
-            ~/src/exact
-            ~/.cargo/registry
-            ~/.cargo/git
-            ~/.cargo/hermes-lean-sys
-            ~/.cache/exact
-            exact/target
-          key: exact-ios-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
+          path: *exact-cache-paths
+          key: exact-apple-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
       - run: .github/scripts/retry.sh exact/deploy/setup-exact.sh ios
       - run: bun "$HOME/src/exact/scripts/exact.mjs" setup --check --platform ios
       - name: Build release simulator app
@@ -410,17 +425,16 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.2'
-      - uses: actions/cache@v4
+      # One Apple cache for exact-macos and exact-ios (which restores it): Exact's
+      # tools and crates are the same, and two would be another ~2 GB of the
+      # 10 GB. This job saves it because it finishes first. Only main saves.
+      - id: exact-cache
+        uses: actions/cache/restore@v4
         with:
-          path: |
-            ~/src/exact
-            ~/.cargo/registry
-            ~/.cargo/git
-            ~/.cargo/hermes-lean-sys
-            ~/.cache/exact
-            exact/target
-          key: exact-macos-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
-      - run: .github/scripts/retry.sh exact/deploy/setup-exact.sh macos
+          path: *exact-cache-paths
+          key: exact-apple-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
+      - id: setup
+        run: .github/scripts/retry.sh exact/deploy/setup-exact.sh macos
       - run: bun "$HOME/src/exact/scripts/exact.mjs" setup --check --platform macos
       - name: Build release Mac app
         working-directory: exact
@@ -433,6 +447,11 @@ jobs:
           cat mac.json
           app=$(bun -e 'console.log((await Bun.file("mac.json").json()).path)')
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/observing-exact-mac.zip"
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.setup.outcome == 'success' && steps.exact-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: *exact-cache-paths
+          key: exact-apple-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
       - uses: actions/upload-artifact@v4
         with:
           name: exact-macos-app
@@ -493,14 +512,7 @@ jobs:
           bun-version: '1.4.2'
       - uses: actions/cache/restore@v4
         with:
-          path: |
-            ~/src/exact
-            ~/.cargo/registry
-            ~/.cargo/git
-            ~/.cargo/hermes-lean-sys
-            ~/.cache/exact
-            ~/.cache/ms-playwright
-            exact/target
+          path: *exact-cache-paths
           key: exact-${{ runner.os }}-${{ hashFiles('exact/EXACT_REV', 'exact/deploy/exact-patches/*') }}
       - run: .github/scripts/retry.sh exact/deploy/setup-exact.sh
       - run: WEB_ORIGIN=https://exact.observ.ing DOWNLOADS=https://github.com/${{ github.repository }}/releases/download/exact-latest exact/deploy/stage.sh exact-site
@@ -548,6 +560,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo check --locked
 
   rust-fmt:
@@ -556,6 +570,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
           components: rustfmt
       - run: cargo fmt --all -- --check
 
@@ -575,8 +590,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
           components: clippy
-      - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace -- -D warnings
 
   rust-sqlx:
@@ -600,7 +615,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/cache-cargo-install-action@v3
         with:
           tool: sqlx-cli@0.9.0 # bump with rust-toolchain.toml; see docs/ci.md
@@ -630,7 +646,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test -p observing-db --test '*'
       # The resolution pass's restamp against a migrated database.
       - run: cargo test -p observing-resolve-taxa --test '*'
@@ -645,6 +662,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
           components: rustfmt
       - name: Install jacquard-lexgen
         run: RUSTFLAGS="" cargo install jacquard-lexgen --version 0.12.1 --locked
@@ -677,7 +695,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test --workspace
 
   # End-to-end tests
@@ -711,7 +730,8 @@ jobs:
           node-version: '26'
           cache: 'npm'
       - uses: actions-rust-lang/setup-rust-toolchain@v1
-      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
       - name: Build frontend
         run: npm run build
