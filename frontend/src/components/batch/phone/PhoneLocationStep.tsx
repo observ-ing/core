@@ -2,12 +2,12 @@
 // changes until the button at the bottom is pressed. The phone layout's
 // location step, and what "Expand map" opens on wider touch screens.
 import { lazy, Suspense, useState } from "react";
-import { Box, Button, Typography } from "@mui/material";
+import { Button, Typography } from "@mui/material";
 import PlaceIcon from "@mui/icons-material/Place";
 import { CenteredSpinner } from "../../common/CenteredSpinner";
 import type { BatchEdit, BatchObservation } from "../../../lib/batchUpload";
-import { formatCoordinate, plural } from "../../../lib/utils";
-import { monoStack } from "../../../theme";
+import { plural } from "../../../lib/utils";
+import { LocationReadout } from "../LocationReadout";
 import { shared } from "../BatchEditor";
 import { PhoneStep } from "./PhoneStep";
 import { touchTargetLarge } from "../../common/layoutSx";
@@ -53,14 +53,11 @@ export function PhoneLocationStep({ observations, onApply, onBack }: PhoneLocati
       footer={
         <>
           {point ? (
-            <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1 }}>
-              <Typography sx={{ fontWeight: 600 }}>
-                {single && located.length > 0 ? "Location" : "New location"}
-              </Typography>
-              <Typography variant="body2" sx={{ fontFamily: monoStack }}>
-                {formatCoordinate(point.latitude)}, {formatCoordinate(point.longitude)}
-              </Typography>
-            </Box>
+            <LocationReadout
+              label={single && located.length > 0 ? "Location" : "New location"}
+              latitude={point.latitude}
+              longitude={point.longitude}
+            />
           ) : (
             <Typography variant="body2" sx={{ color: "text.secondary" }}>
               Search for a place or tap the map.
