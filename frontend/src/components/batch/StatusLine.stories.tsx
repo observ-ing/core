@@ -71,3 +71,8 @@ export const HeaderFailedCount: Story = {
     children: "2 failed",
   },
 };
+
+/** "Uploading" label over the progress bar in the desktop uploader header: body1, no glyph, inherited color. */
+export const HeaderUploading: Story = {
+  args: { variant: "body1", icon: undefined, children: "Uploading" },
+};
