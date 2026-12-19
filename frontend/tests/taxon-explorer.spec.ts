@@ -172,3 +172,62 @@ test.describe("Taxon Explorer - Classification tree", () => {
     }
   });
 });
+
+test.describe("Taxon Explorer - Paged children", () => {
+  // #712: the tree used to stop at a parent's first 20 children. Pages after
+  // the first are behind a "Show more" item that fetches the next offset.
+  test("loads more of a taxon's children on demand", async ({ page }) => {
+    const acerDetail = {
+      id: "3189834",
+      scientificName: "Acer",
+      rank: "genus",
+      kingdom: "Plantae",
+      source: "gbif",
+      ancestors: [
+        { id: "6", name: "Plantae", rank: "kingdom" },
+        { id: "3189", name: "Sapindaceae", rank: "family" },
+      ] satisfies TaxonAncestor[],
+      // The detail only previews the children.
+      children: [mkTaxon("1", "Acer barbatum", "species")],
+    };
+    const childPages: Record<string, { children: TaxaResult[]; hasMore: boolean }> = {
+      "0": {
+        children: [
+          mkTaxon("1", "Acer barbatum", "species"),
+          mkTaxon("2", "Acer binzayedii", "species"),
+        ],
+        hasMore: true,
+      },
+      "50": { children: [mkTaxon("3", "Acer rubrum", "species")], hasMore: false },
+    };
+
+    await page.route("**/api/taxa/**", (route) => {
+      const url = new URL(route.request().url());
+      const path = url.pathname;
+      if (/^\/api\/taxa\/[^/]+\/Acer\/children$/.test(path)) {
+        const result = childPages[url.searchParams.get("offset") ?? "0"]!;
+        return route.fulfill({
+          json: result.children,
+          headers: { "x-has-more": String(result.hasMore) },
+        });
+      }
+      if (/\/children$/.test(path)) return route.fulfill({ json: [] });
+      if (/\/occurrences$/.test(path)) {
+        return route.fulfill({ json: { occurrences: [], cursor: null } });
+      }
+      if (/^\/api\/taxa\/[^/]+\/[^/]+$/.test(path)) return route.fulfill({ json: acerDetail });
+      return route.fallback();
+    });
+    await page.goto("/taxon/Plantae/Acer");
+
+    const tree = page.getByRole("tree");
+    const treeitem = (name: string) => tree.getByRole("treeitem", { name, exact: true });
+    await expect(treeitem("Acer binzayedii species")).toBeVisible();
+    await expect(treeitem("Acer rubrum species")).toHaveCount(0);
+
+    await treeitem("Show more").click();
+    await expect(treeitem("Acer rubrum species")).toBeVisible();
+    // That was the last page.
+    await expect(treeitem("Show more")).toHaveCount(0);
+  });
+});

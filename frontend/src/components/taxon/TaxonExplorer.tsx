@@ -3,8 +3,12 @@ import { useParams, useNavigate } from "react-router-dom";
 import { Box, Button, Drawer } from "@mui/material";
 import SearchOffIcon from "@mui/icons-material/SearchOff";
 import type { TreeViewDefaultItemModelProperties } from "@mui/x-tree-view";
-import { fetchTaxonChildren } from "../../services/api";
-import type { TaxonDetail, TaxaResult } from "../../services/types";
+import {
+  fetchTaxonChildren,
+  TAXON_CHILDREN_PAGE_SIZE,
+  type TaxonChildrenPage,
+} from "../../services/api";
+import type { TaxonDetail } from "../../services/types";
 import { slugToName, buildTaxonUrl } from "../../lib/taxonSlug";
 import { useTaxon, useTaxonOccurrences } from "../../lib/query/hooks";
 import { usePageTitle } from "../../hooks/usePageTitle";
@@ -23,8 +27,38 @@ interface TreeNode {
   commonName?: string | undefined;
   rank: string;
   kingdom: string;
+  /** Whether the first page of children has been fetched. */
   childrenLoaded: boolean;
+  /** Offset of the next page of children to fetch. */
+  nextChildOffset: number;
+  /** Whether the taxonomy has children past those fetched so far. */
+  hasMoreChildren: boolean;
   childIds: string[];
+}
+
+/** Suffix of the synthetic "Show more" tree item a paged parent ends with. */
+const LOAD_MORE_SUFFIX = "::more";
+
+/** A tree node with nothing loaded yet. */
+function newNode(
+  id: string,
+  name: string,
+  rank: string,
+  kingdom: string,
+  commonName?: string,
+  childIds: string[] = [],
+): TreeNode {
+  return {
+    id,
+    name,
+    commonName,
+    rank,
+    kingdom,
+    childrenLoaded: false,
+    nextChildOffset: 0,
+    hasMoreChildren: false,
+    childIds,
+  };
 }
 
 /** Build a stable node ID from kingdom + name */
@@ -36,6 +70,8 @@ export interface TaxonTreeItem extends TreeViewDefaultItemModelProperties {
   rank: string;
   commonName?: string | undefined;
   children?: TaxonTreeItem[];
+  /** Set on the synthetic "Show more" item: the id of the parent it pages. */
+  loadMoreFor?: string;
 }
 
 /** Recursively build items array for RichTreeView from the node map */
@@ -52,6 +88,14 @@ function buildItems(id: string, nodes: Map<string, TreeNode>): TaxonTreeItem[] {
     rank: node.rank,
     commonName: node.commonName,
   };
+  if (children.length > 0 && node.hasMoreChildren) {
+    children.push({
+      id: node.id + LOAD_MORE_SUFFIX,
+      label: "Show more",
+      rank: "",
+      loadMoreFor: node.id,
+    });
+  }
   if (children.length > 0) {
     item.children = children;
   }
@@ -127,6 +171,7 @@ export function TaxonExplorer() {
     const names: string[] = [];
     function walk(items: TaxonTreeItem[]) {
       for (const item of items) {
+        if (item.loadMoreFor) continue;
         names.push(String(item.label));
         if (item.children) walk(item.children);
       }
@@ -169,14 +214,7 @@ export function TaxonExplorer() {
             existing.childIds.push(nextId);
           }
         } else {
-          nodes.set(aId, {
-            id: aId,
-            name: a.name,
-            rank: a.rank,
-            kingdom: k,
-            childrenLoaded: false,
-            childIds: [nextId],
-          });
+          nodes.set(aId, newNode(aId, a.name, a.rank, k, undefined, [nextId]));
         }
       }
 
@@ -185,9 +223,10 @@ export function TaxonExplorer() {
       const currentChildren = [
         ...new Set((detail.children ?? []).map((c) => nodeId(k, c.scientificName))),
       ];
+      // The detail carries only a preview of the children; the full, paged
+      // list is backfilled from the children endpoint below.
       const existing = nodes.get(currentId);
       if (existing) {
-        existing.childrenLoaded = true;
         if (!existing.commonName) existing.commonName = detail.commonName;
         // Merge children (union)
         for (const cid of currentChildren) {
@@ -196,30 +235,27 @@ export function TaxonExplorer() {
           }
         }
       } else {
-        nodes.set(currentId, {
-          id: currentId,
-          name: detail.scientificName,
-          commonName: detail.commonName,
-          rank: detail.rank,
-          kingdom: k,
-          childrenLoaded: true,
-          childIds: currentChildren,
-        });
+        nodes.set(
+          currentId,
+          newNode(
+            currentId,
+            detail.scientificName,
+            detail.rank,
+            k,
+            detail.commonName,
+            currentChildren,
+          ),
+        );
       }
 
       // Add child nodes
       for (const child of detail.children ?? []) {
         const childId = nodeId(k, child.scientificName);
         if (!nodes.has(childId)) {
-          nodes.set(childId, {
-            id: childId,
-            name: child.scientificName,
-            commonName: child.commonName,
-            rank: child.rank,
-            kingdom: k,
-            childrenLoaded: false,
-            childIds: [],
-          });
+          nodes.set(
+            childId,
+            newNode(childId, child.scientificName, child.rank, k, child.commonName),
+          );
         }
       }
 
@@ -246,31 +282,39 @@ export function TaxonExplorer() {
     [lookupKingdom],
   );
 
-  /** Add children to a parent node without rebuilding the tree (mutates nodesRef) */
-  const addChildrenToNodes = useCallback((parentId: string, children: TaxaResult[]) => {
-    const nodes = nodesRef.current;
-    const parent = nodes.get(parentId);
-    if (!parent) return;
+  /**
+   * Add a page of children (fetched at `offset`) to a parent node without
+   * rebuilding the tree (mutates nodesRef)
+   */
+  const addChildrenToNodes = useCallback(
+    (parentId: string, offset: number, page: TaxonChildrenPage) => {
+      const nodes = nodesRef.current;
+      const parent = nodes.get(parentId);
+      if (!parent) return;
 
-    parent.childrenLoaded = true;
-    for (const child of children) {
-      const childId = nodeId(parent.kingdom, child.scientificName);
-      if (!parent.childIds.includes(childId)) {
-        parent.childIds.push(childId);
+      parent.childrenLoaded = true;
+      // A page that lands late (e.g. a background first page after the user
+      // already paged further) mustn't rewind the cursor.
+      const next = offset + TAXON_CHILDREN_PAGE_SIZE;
+      if (next >= parent.nextChildOffset) {
+        parent.nextChildOffset = next;
+        parent.hasMoreChildren = page.hasMore;
       }
-      if (!nodes.has(childId)) {
-        nodes.set(childId, {
-          id: childId,
-          name: child.scientificName,
-          commonName: child.commonName,
-          rank: child.rank,
-          kingdom: parent.kingdom,
-          childrenLoaded: false,
-          childIds: [],
-        });
+      for (const child of page.children) {
+        const childId = nodeId(parent.kingdom, child.scientificName);
+        if (!parent.childIds.includes(childId)) {
+          parent.childIds.push(childId);
+        }
+        if (!nodes.has(childId)) {
+          nodes.set(
+            childId,
+            newNode(childId, child.scientificName, child.rank, parent.kingdom, child.commonName),
+          );
+        }
       }
-    }
-  }, []);
+    },
+    [],
+  );
 
   /** Find the root (a node with no parent) and rebuild treeItems from it */
   const rebuildTreeFromRoot = useCallback(() => {
@@ -287,10 +331,10 @@ export function TaxonExplorer() {
     }
   }, []);
 
-  /** Merge lazily-loaded children into the tree (single-parent convenience) */
+  /** Merge a lazily-loaded page of children into the tree (single-parent convenience) */
   const mergeChildren = useCallback(
-    (parentId: string, children: TaxaResult[]) => {
-      addChildrenToNodes(parentId, children);
+    (parentId: string, offset: number, page: TaxonChildrenPage) => {
+      addChildrenToNodes(parentId, offset, page);
       rebuildTreeFromRoot();
     },
     [addChildrenToNodes, rebuildTreeFromRoot],
@@ -308,21 +352,29 @@ export function TaxonExplorer() {
 
     mergeIntoTree(taxon);
 
-    // Fetch siblings of each ancestor in parallel so the tree shows
-    // aunts/uncles (and direct siblings of the current taxon) without
-    // waiting for user interaction. Runs in the background — don't await.
+    // Fetch the first page of children of each ancestor in parallel so the
+    // tree shows aunts/uncles (and direct siblings of the current taxon)
+    // without waiting for user interaction, plus the current taxon's own
+    // (the detail only previews them). Nodes already paged in are skipped.
+    // Runs in the background — don't await.
     const k = taxon.kingdom || lookupKingdom || "";
-    const ancestors = taxon.ancestors ?? [];
-    if (ancestors.length > 0) {
+    const targets = [
+      ...(taxon.ancestors ?? []).map((a) => {
+        const isKingdom = a.rank === "kingdom";
+        // Kingdom-rank ancestors are looked up with their own name as the kingdom param
+        return {
+          id: isKingdom ? a.name : nodeId(k, a.name),
+          kingdom: isKingdom ? a.name : k,
+          name: a.name,
+        };
+      }),
+      { id: nodeId(k, taxon.scientificName), kingdom: k, name: taxon.scientificName },
+    ].filter((t) => !nodesRef.current.get(t.id)?.childrenLoaded);
+    if (targets.length > 0) {
       Promise.all(
-        ancestors.map(async (a) => {
-          const isKingdom = a.rank === "kingdom";
-          const ancestorId = isKingdom ? a.name : nodeId(k, a.name);
-          // Kingdom-rank ancestors are looked up with their own name as the kingdom param
-          const lookupK = isKingdom ? a.name : k;
+        targets.map(async (t) => {
           try {
-            const children = await fetchTaxonChildren(lookupK, a.name);
-            return { ancestorId, children };
+            return { id: t.id, page: await fetchTaxonChildren(t.kingdom, t.name) };
           } catch {
             return null;
           }
@@ -330,7 +382,7 @@ export function TaxonExplorer() {
       ).then((settled) => {
         if (cancelled) return;
         for (const entry of settled) {
-          if (entry) addChildrenToNodes(entry.ancestorId, entry.children);
+          if (entry) addChildrenToNodes(entry.id, 0, entry.page);
         }
         rebuildTreeFromRoot();
       });
@@ -354,10 +406,28 @@ export function TaxonExplorer() {
     void occurrencesQuery.fetchNextPage();
   };
 
+  /** Fetch the next page of a parent's children (the "Show more" item). */
+  const loadMoreChildren = async (parentId: string) => {
+    const node = nodesRef.current.get(parentId);
+    if (!node || !node.hasMoreChildren || loadingNodeId) return;
+    const offset = node.nextChildOffset;
+    setLoadingNodeId(parentId + LOAD_MORE_SUFFIX);
+    try {
+      mergeChildren(parentId, offset, await fetchTaxonChildren(node.kingdom, node.name, offset));
+    } catch {
+      // Leave "Show more" in place so the user can retry.
+    }
+    setLoadingNodeId(null);
+  };
+
   const handleTreeSelect = (id: string) => {
     // Freeze the tree while a load is in progress so users can't start a
     // second navigation mid-fetch.
     if (loading) return;
+    if (id.endsWith(LOAD_MORE_SUFFIX)) {
+      void loadMoreChildren(id.slice(0, -LOAD_MORE_SUFFIX.length));
+      return;
+    }
     const node = nodesRef.current.get(id);
     if (!node) return;
     setMobileTreeOpen(false);
@@ -373,8 +443,7 @@ export function TaxonExplorer() {
 
     setLoadingNodeId(id);
     try {
-      const children = await fetchTaxonChildren(node.kingdom, node.name);
-      mergeChildren(id, children);
+      mergeChildren(id, 0, await fetchTaxonChildren(node.kingdom, node.name));
     } catch {
       // Mark as loaded even on error to avoid retrying
       node.childrenLoaded = true;

@@ -7,8 +7,8 @@
 
 use crate::taxonomy::wikidata::WikidataClient;
 use crate::taxonomy_client::{
-    ConservationStatus, TaxonAncestor, TaxonDescription, TaxonDetail, TaxonMedia, TaxonReference,
-    TaxonResult, ValidateResponse,
+    ChildrenPage, ConservationStatus, TaxonAncestor, TaxonDescription, TaxonDetail, TaxonMedia,
+    TaxonReference, TaxonResult, ValidateResponse,
 };
 use gbif::checklistbank::{
     types::{
@@ -172,7 +172,7 @@ pub struct GbifClient {
 enum CachedValue {
     SearchResults(Vec<TaxonResult>),
     TaxonDetail(Box<TaxonDetail>),
-    Children(Vec<TaxonResult>),
+    Children(ChildrenPage),
     Match(Option<Box<NameUsageMatch>>),
 }
 
@@ -366,19 +366,27 @@ impl GbifClient {
         }
     }
 
-    /// v1 `/species/{key}/children`. Returns `Ok(vec![])` on 404.
+    /// v1 `/species/{key}/children`, and whether there are more past this
+    /// page. Returns an empty last page on 404.
     async fn get_name_usage_children(
         &self,
         key: i32,
+        offset: i32,
         limit: i32,
-    ) -> Result<Vec<NameUsage>, GbifError> {
+    ) -> Result<(Vec<NameUsage>, bool), GbifError> {
         match self
             .api
-            .get_name_usage_children(key, Some(limit), None, None)
+            .get_name_usage_children(key, Some(limit), Some(offset), None)
             .await
         {
-            Ok(rv) => Ok(rv.into_inner().results),
-            Err(e) if e.status() == Some(reqwest::StatusCode::NOT_FOUND) => Ok(vec![]),
+            Ok(rv) => {
+                let page = rv.into_inner();
+                let has_more = !page
+                    .end_of_records
+                    .unwrap_or(page.results.len() < limit as usize);
+                Ok((page.results, has_more))
+            }
+            Err(e) if e.status() == Some(reqwest::StatusCode::NOT_FOUND) => Ok((vec![], false)),
             Err(e) => Err(e.into()),
         }
     }
@@ -532,7 +540,7 @@ impl GbifClient {
             wikidata_images,
             conservation_status,
         ) = tokio::join!(
-            self.get_children(taxon_id, 20),
+            self.get_children(taxon_id, 0, 20),
             async {
                 match self
                     .api
@@ -572,7 +580,7 @@ impl GbifClient {
             self.get_conservation_status(status_name),
         );
 
-        let children = children.unwrap_or_default();
+        let children = children.unwrap_or_default().children;
         let descriptions: Vec<TaxonDescription> = descriptions
             .unwrap_or_default()
             .into_iter()
@@ -700,14 +708,15 @@ impl GbifClient {
         }
     }
 
-    /// Get children taxa for a parent taxon by name, resolving to a GBIF
-    /// key first.
+    /// Get a page of children taxa for a parent taxon by name, resolving to
+    /// a GBIF key first.
     pub async fn get_children_by_name(
         &self,
         scientific_name: &str,
         kingdom: Option<&str>,
+        offset: u32,
         limit: u32,
-    ) -> Result<Vec<TaxonResult>, GbifError> {
+    ) -> Result<ChildrenPage, GbifError> {
         let gbif_match = self.match_taxon_name(scientific_name, kingdom).await?;
 
         let usage_key = gbif_match
@@ -717,44 +726,55 @@ impl GbifClient {
             .and_then(|s| s.parse::<i64>().ok());
 
         if let Some(key) = usage_key {
-            self.get_children(&format!("gbif:{}", key), limit).await
+            self.get_children(&format!("gbif:{}", key), offset, limit)
+                .await
         } else {
-            Ok(vec![])
+            Ok(ChildrenPage::default())
         }
     }
 
-    /// Get children taxa for a parent taxon.
+    /// Get a page of children taxa for a parent taxon.
     pub async fn get_children(
         &self,
         taxon_id: &str,
+        offset: u32,
         limit: u32,
-    ) -> Result<Vec<TaxonResult>, GbifError> {
+    ) -> Result<ChildrenPage, GbifError> {
         let numeric_id = taxon_id.strip_prefix("gbif:").unwrap_or(taxon_id);
-        let cache_key = format!("children:{}:{}", numeric_id, limit);
+        let cache_key = format!("children:{numeric_id}:{offset}:{limit}");
 
-        if let Some(CachedValue::Children(results)) = self.cache.get(&cache_key).await {
+        if let Some(CachedValue::Children(page)) = self.cache.get(&cache_key).await {
             self.hits.fetch_add(1, Ordering::Relaxed);
-            return Ok(results);
+            return Ok(page);
         }
         self.misses.fetch_add(1, Ordering::Relaxed);
 
         let key: i32 = match numeric_id.parse() {
             Ok(k) => k,
-            Err(_) => return Ok(vec![]),
+            Err(_) => return Ok(ChildrenPage::default()),
         };
 
-        let data = self.get_name_usage_children(key, limit as i32).await?;
+        let (data, has_more) = self
+            .get_name_usage_children(
+                key,
+                i32::try_from(offset).unwrap_or(i32::MAX),
+                i32::try_from(limit).unwrap_or(i32::MAX),
+            )
+            .await?;
         let mut seen = std::collections::HashSet::new();
-        let results: Vec<TaxonResult> = data
-            .iter()
-            .map(|item| self.gbif_to_taxon(item))
-            .filter(|t| seen.insert(t.scientific_name.clone()))
-            .collect();
+        let page = ChildrenPage {
+            children: data
+                .iter()
+                .map(|item| self.gbif_to_taxon(item))
+                .filter(|t| seen.insert(t.scientific_name.clone()))
+                .collect(),
+            has_more,
+        };
 
         self.cache
-            .insert(cache_key, CachedValue::Children(results.clone()))
+            .insert(cache_key, CachedValue::Children(page.clone()))
             .await;
-        Ok(results)
+        Ok(page)
     }
 
     /// Get conservation status for a taxon by matching its name.
@@ -1868,6 +1888,55 @@ mod tests {
             .await;
     }
 
+    /// A children page asks GBIF for that window and reports whether GBIF
+    /// has more past it (#712: the tree used to stop at the first 20).
+    #[tokio::test]
+    async fn children_pages_through_gbif() {
+        let server = MockServer::start().await;
+        for (offset, names, end) in [
+            (0, ["Acer barbatum", "Acer binzayedii"], false),
+            (2, ["Acer campestre", "Acer rubrum"], true),
+        ] {
+            let results: Vec<_> = names
+                .iter()
+                .map(|n| {
+                    json!({
+                        "key": 1,
+                        "datasetKey": "d7dddbf4-2cf0-4f39-9b2a-bb099caae36c",
+                        "origin": "SOURCE",
+                        "issues": [],
+                        "scientificName": n,
+                        "rank": "SPECIES",
+                    })
+                })
+                .collect();
+            Mock::given(method("GET"))
+                .and(path("/v1/species/3189834/children"))
+                .and(query_param("offset", offset.to_string()))
+                .and(query_param("limit", "2"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(
+                    json!({ "offset": offset, "limit": 2, "endOfRecords": end, "results": results }),
+                ))
+                .expect(1)
+                .mount(&server)
+                .await;
+        }
+
+        let client = GbifClient::with_base_url(&server.uri());
+        let first = client.get_children("gbif:3189834", 0, 2).await.unwrap();
+        let second = client.get_children("gbif:3189834", 2, 2).await.unwrap();
+        let names = |p: &ChildrenPage| {
+            p.children
+                .iter()
+                .map(|c| c.scientific_name.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(&first), ["Acer barbatum", "Acer binzayedii"]);
+        assert!(first.has_more);
+        assert_eq!(names(&second), ["Acer campestre", "Acer rubrum"]);
+        assert!(!second.has_more);
+    }
+
     /// GBIF answers "Sciurus" in Animalia with Chordata, since the name has
     /// two usages. Only one is accepted, so the lookup goes by its key, and
     /// a repeat is served from the cache.
@@ -1890,7 +1959,7 @@ mod tests {
         let client = GbifClient::with_base_url(&server.uri());
         for _ in 0..2 {
             client
-                .get_children_by_name("Sciurus", Some("Animalia"), 20)
+                .get_children_by_name("Sciurus", Some("Animalia"), 0, 20)
                 .await
                 .expect("lookup succeeds");
         }
@@ -1917,10 +1986,11 @@ mod tests {
 
         let client = GbifClient::with_base_url(&server.uri());
         let children = client
-            .get_children_by_name("Anisoptera", Some("Animalia"), 20)
+            .get_children_by_name("Anisoptera", Some("Animalia"), 0, 20)
             .await
             .expect("lookup succeeds");
-        assert!(children.is_empty());
+        assert!(children.children.is_empty());
+        assert!(!children.has_more);
     }
 
     /// End-to-end through the public `validate` path: an EXACT GBIF match

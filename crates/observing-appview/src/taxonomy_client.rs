@@ -145,6 +145,16 @@ pub struct TaxonMedia {
     pub license: Option<String>,
 }
 
+/// One page of a taxon's direct children.
+#[derive(Debug, Clone, Default)]
+pub struct ChildrenPage {
+    /// The children, deduplicated and filtered to accepted names, so there
+    /// may be fewer than were asked for even when `has_more` is set.
+    pub children: Vec<TaxonResult>,
+    /// Whether the upstream has children past this page.
+    pub has_more: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "bindings/")]
@@ -328,18 +338,29 @@ impl TaxonomyClient {
         }
     }
 
-    /// Get children of a taxon by scientific name with optional kingdom hint.
-    /// Returns `Ok(None)` only on lookup failure; an empty parent yields
-    /// `Ok(Some(vec![]))`.
+    /// Get a page of a taxon's children by scientific name with optional
+    /// kingdom hint: up to `limit` of them, skipping the first `offset` in
+    /// the upstream's order. An unknown or childless parent yields an empty
+    /// page.
     pub async fn get_children(
         &self,
         name: &str,
         kingdom: Option<&str>,
-    ) -> Result<Option<Vec<TaxonResult>>, TaxonomyClientError> {
-        Ok(Some(match self.source {
-            TaxonomySource::Gbif => self.gbif.get_children_by_name(name, kingdom, 20).await?,
-            TaxonomySource::Col => self.col.get_children_by_name(name, kingdom, 20).await?,
-        }))
+        offset: u32,
+        limit: u32,
+    ) -> Result<ChildrenPage, TaxonomyClientError> {
+        Ok(match self.source {
+            TaxonomySource::Gbif => {
+                self.gbif
+                    .get_children_by_name(name, kingdom, offset, limit)
+                    .await?
+            }
+            TaxonomySource::Col => {
+                self.col
+                    .get_children_by_name(name, kingdom, offset, limit)
+                    .await?
+            }
+        })
     }
 
     /// COL has no conservation statuses; GBIF carries IUCN categories.

@@ -155,28 +155,57 @@ pub async fn get_taxon_by_kingdom_name(
     }))
 }
 
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ChildrenParams {
+    /// How many children to skip, in the taxonomy's order.
+    #[param(default = 0)]
+    offset: Option<u32>,
+    /// Page size. Values above 100 are clamped.
+    #[param(default = json!(DEFAULT_CHILDREN_LIMIT))]
+    limit: Option<u32>,
+}
+
+const DEFAULT_CHILDREN_LIMIT: u32 = 20;
+const MAX_CHILDREN_LIMIT: u32 = 100;
+
+/// Response header saying whether the taxon has children past this page.
+pub const HAS_MORE_HEADER: &str = "x-has-more";
+
 /// List a taxon's child taxa.
+///
+/// One page of children in the taxonomy's order. The `X-Has-More` header
+/// says whether there are more to fetch at `offset + limit`; a page can
+/// hold fewer than `limit` children (unaccepted and duplicate names are
+/// dropped) even when there are.
 #[utoipa::path(
     get,
     path = "/api/taxa/{kingdom}/{name}/children",
     tag = "taxonomy",
-    params(("kingdom" = String, Path, description = "Kingdom name, e.g. `Plantae`"), ("name" = String, Path, description = "Scientific name, with spaces written as dashes (e.g. `Morus-alba`)")),
+    params(("kingdom" = String, Path, description = "Kingdom name, e.g. `Plantae`"), ("name" = String, Path, description = "Scientific name, with spaces written as dashes (e.g. `Morus-alba`)"), ChildrenParams),
     responses(
-        (status = 200, description = "Up to 20 children; empty if none were found", body = Vec<TaxonResult>),
+        (status = 200, description = "A page of children; empty if none were found", body = Vec<TaxonResult>,
+            headers(("X-Has-More" = bool, description = "Whether there are children past this page"))),
     )
 )]
 pub async fn get_children_by_kingdom_name(
     State(state): State<AppState>,
     Path((kingdom, name)): Path<(String, String)>,
-) -> Result<Json<Vec<TaxonResult>>, AppError> {
+    Query(params): Query<ChildrenParams>,
+) -> Result<([(&'static str, &'static str); 1], Json<Vec<TaxonResult>>), AppError> {
     let name = name.replace('-', " ");
-    let children = state
+    let offset = params.offset.unwrap_or(0);
+    let limit = params
+        .limit
+        .unwrap_or(DEFAULT_CHILDREN_LIMIT)
+        .clamp(1, MAX_CHILDREN_LIMIT);
+    let page = state
         .taxonomy
-        .get_children(&name, Some(&kingdom))
+        .get_children(&name, Some(&kingdom), offset, limit)
         .await
-        .unwrap_or(None)
         .unwrap_or_default();
-    Ok(Json(children))
+    let has_more = if page.has_more { "true" } else { "false" };
+    Ok(([(HAS_MORE_HEADER, has_more)], Json(page.children)))
 }
 
 /// List occurrences of a taxon, by kingdom and name.

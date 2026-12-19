@@ -14,7 +14,9 @@
 
 use super::gbif::{build_taxon_path, is_infraspecific_rank, NameMatch};
 use super::wikidata::WikidataClient;
-use crate::taxonomy_client::{TaxonAncestor, TaxonDetail, TaxonResult, ValidateResponse};
+use crate::taxonomy_client::{
+    ChildrenPage, TaxonAncestor, TaxonDetail, TaxonResult, ValidateResponse,
+};
 use moka::future::Cache;
 use observing_db::taxon_key;
 use observing_db::taxon_uri::col_taxon_uri;
@@ -45,7 +47,7 @@ pub struct ColClient {
 enum CachedValue {
     SearchResults(Vec<TaxonResult>),
     TaxonDetail(Option<Box<TaxonDetail>>),
-    Children(Vec<TaxonResult>),
+    Children(ChildrenPage),
     Match(Option<Box<api::NameMatch>>),
 }
 
@@ -328,34 +330,36 @@ impl ColClient {
         }
     }
 
-    /// Children of the taxon a scientific name matches.
+    /// A page of the children of the taxon a scientific name matches.
     pub async fn get_children_by_name(
         &self,
         scientific_name: &str,
         kingdom: Option<&str>,
+        offset: u32,
         limit: u32,
-    ) -> Result<Vec<TaxonResult>, ApiError> {
+    ) -> Result<ChildrenPage, ApiError> {
         let m = self.match_name(scientific_name, kingdom).await?;
         let Some(usage) = m.as_ref().and_then(api::NameMatch::direct) else {
-            return Ok(vec![]);
+            return Ok(ChildrenPage::default());
         };
         let (target, chain) = accepted_chain(usage);
-        let cache_key = format!("children:{}:{limit}", target.id);
-        if let Some(CachedValue::Children(results)) = self.cache.get(&cache_key).await {
-            return Ok(results);
+        let cache_key = format!("children:{}:{offset}:{limit}", target.id);
+        if let Some(CachedValue::Children(page)) = self.cache.get(&cache_key).await {
+            return Ok(page);
         }
-        let results: Vec<TaxonResult> = self
-            .api
-            .children(&target.id, limit)
-            .await?
-            .iter()
-            .filter(|c| c.status.as_deref().is_none_or(|s| s == "accepted"))
-            .map(|c| child_result(c, &chain))
-            .collect();
+        let (nodes, has_more) = self.api.children_page(&target.id, offset, limit).await?;
+        let page = ChildrenPage {
+            children: nodes
+                .iter()
+                .filter(|c| c.status.as_deref().is_none_or(|s| s == "accepted"))
+                .map(|c| child_result(c, &chain))
+                .collect(),
+            has_more,
+        };
         self.cache
-            .insert(cache_key, CachedValue::Children(results.clone()))
+            .insert(cache_key, CachedValue::Children(page.clone()))
             .await;
-        Ok(results)
+        Ok(page)
     }
 }
 
@@ -1090,9 +1094,10 @@ mod tests {
         println!("validate: {} {:?}", v.valid, v.taxon.map(|t| t.taxon_id));
         assert!(v.valid);
         let kids = client
-            .get_children_by_name("Puma", Some("Animalia"), 20)
+            .get_children_by_name("Puma", Some("Animalia"), 0, 20)
             .await
-            .unwrap();
+            .unwrap()
+            .children;
         println!(
             "children of Puma: {:?}",
             kids.iter().map(|k| &k.scientific_name).collect::<Vec<_>>()

@@ -125,14 +125,29 @@ impl ChecklistBank {
 
     /// Up to `limit` direct children of `id` in the tree.
     pub async fn children(&self, id: &str, limit: u32) -> Result<Vec<TreeNode>, ApiError> {
+        Ok(self.children_page(id, 0, limit).await?.0)
+    }
+
+    /// Up to `limit` direct children of `id` in the tree, skipping the first
+    /// `offset`, and whether the tree has more children past them.
+    pub async fn children_page(
+        &self,
+        id: &str,
+        offset: u32,
+        limit: u32,
+    ) -> Result<(Vec<TreeNode>, bool), ApiError> {
         if !is_col_id(id) {
-            return Ok(vec![]);
+            return Ok((vec![], false));
         }
         let mut url = self.url(&["tree", id, "children"]);
         url.query_pairs_mut()
+            .append_pair("offset", &offset.to_string())
             .append_pair("limit", &limit.to_string());
         let page: Option<Page<TreeNode>> = self.get(url).await?;
-        Ok(page.map(|p| p.result).unwrap_or_default())
+        Ok(page.map_or((vec![], false), |p| {
+            let has_more = !p.last.unwrap_or(p.result.len() < limit as usize);
+            (p.result, has_more)
+        }))
     }
 
     /// Usages whose scientific or vernacular names have a word starting
@@ -187,11 +202,13 @@ impl Default for ChecklistBank {
     }
 }
 
-/// A page of results; only the results are read.
+/// A page of results.
 #[derive(Debug, Clone, Deserialize)]
 struct Page<T> {
     #[serde(default = "Vec::new")]
     result: Vec<T>,
+    /// Whether this is the final page.
+    last: Option<bool>,
 }
 
 /// Response of `match/nameusage`.
