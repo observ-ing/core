@@ -533,6 +533,50 @@ test.describe("Batch upload", () => {
     expect(bodies).toHaveLength(2);
   });
 
+  // A failed upload may still have reached the server, so the retry names the
+  // same record key, which the server treats as a retry rather than a new
+  // observation. Each observation has its own.
+  test("a retried observation is sent with the record key it was first sent with", async ({
+    authenticatedPage: page,
+  }) => {
+    const sent: Array<{ remarks: unknown; rkey: unknown }> = [];
+    await page.route("**/api/occurrences", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const body = route.request().postDataJSON();
+      sent.push({ remarks: body.occurrenceRemarks, rkey: body.rkey });
+      if (body.occurrenceRemarks === "fails") {
+        return route.fulfill({ status: 500, json: { error: "PDS unavailable" } });
+      }
+      return route.fulfill({
+        json: {
+          uri: `at://did:plc:test123/bio.lexicons.temp.v0-1.occurrence/${sent.length}`,
+          cid: "bafytest",
+        },
+      });
+    });
+    await page.goto(BATCH_URL);
+    await addPhotos(page, [taggedPhoto("a.jpg"), taggedPhoto("b.jpg")]);
+    await expect(cards(page)).toHaveCount(2);
+
+    await cards(page).nth(1).getByText("No identification").click();
+    await page.getByLabel("Remarks").fill("fails");
+    await page.getByRole("button", { name: "Upload 2 observations" }).click();
+    await expect(cards(page).first()).toContainText("Upload failed");
+
+    await cards(page).first().getByText("No identification").click();
+    await page.getByLabel("Remarks").fill("fixed");
+    await cards(page).first().getByRole("button", { name: "Retry" }).click();
+    await expect(page).toHaveURL(/\/profile\//);
+
+    const failed = sent.find((s) => s.remarks === "fails");
+    const retried = sent.find((s) => s.remarks === "fixed");
+    const other = sent.find((s) => s.remarks === undefined);
+    expect(failed?.rkey).toMatch(/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/);
+    expect(retried?.rkey).toBe(failed?.rkey);
+    expect(other?.rkey).toMatch(/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/);
+    expect(other?.rkey).not.toBe(failed?.rkey);
+  });
+
   test("confirms before leaving with unsent photos", async ({ authenticatedPage: page }) => {
     await page.goto(BATCH_URL);
     await addPhotos(page, [taggedPhoto("a.jpg")]);

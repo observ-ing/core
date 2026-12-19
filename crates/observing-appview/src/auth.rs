@@ -319,6 +319,53 @@ pub async fn get_at_record(
     Ok((value, output.cid.clone()))
 }
 
+/// Fetch the record at `at_uri` like [`get_at_record`], or `None` when the
+/// repo has no record there.
+pub async fn find_at_record(
+    agent: &AgentType,
+    did: atrium_api::types::string::Did,
+    at_uri: &AtUri,
+) -> Result<Option<(Value, Option<atrium_api::types::string::Cid>)>, AppError> {
+    let (collection, rkey) = parse_collection_and_rkey(at_uri)?;
+    let result = agent
+        .api
+        .com
+        .atproto
+        .repo
+        .get_record(
+            atrium_api::com::atproto::repo::get_record::ParametersData {
+                cid: None,
+                collection,
+                repo: atrium_api::types::string::AtIdentifier::Did(did),
+                rkey,
+            }
+            .into(),
+        )
+        .await;
+    let output = match result {
+        Ok(output) => output,
+        Err(e) if is_record_not_found(&e) => return Ok(None),
+        Err(e) => return Err(map_xrpc_error(e, "fetch")),
+    };
+    let value = serde_json::to_value(&output.value)
+        .map_err(|e| AppError::Internal(format!("Failed to serialize record: {e}")))?;
+    Ok(Some((value, output.cid.clone())))
+}
+
+/// Whether a `getRecord` failed because the repo has no record at the key.
+fn is_record_not_found(
+    e: &atrium_api::xrpc::Error<atrium_api::com::atproto::repo::get_record::Error>,
+) -> bool {
+    use atrium_api::com::atproto::repo::get_record::Error::RecordNotFound;
+    use atrium_api::xrpc::error::XrpcErrorKind;
+
+    matches!(
+        e,
+        atrium_api::xrpc::Error::XrpcResponse(response)
+            if matches!(response.error, Some(XrpcErrorKind::Custom(RecordNotFound(_))))
+    )
+}
+
 /// Replace the record at `at_uri` via `putRecord`. With a `swap_record`, the
 /// write fails unless that is still the record's CID, so a change made since
 /// it was fetched is not overwritten.
@@ -416,7 +463,7 @@ fn map_put_error(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use atrium_api::com::atproto::repo::put_record;
+    use atrium_api::com::atproto::repo::{get_record, put_record};
     use atrium_api::xrpc::error::{XrpcError, XrpcErrorKind};
     use atrium_api::xrpc::http::StatusCode;
 
@@ -446,6 +493,35 @@ mod tests {
             map_put_error(put_error(None)),
             AppError::Internal(_)
         ));
+    }
+
+    fn get_error(
+        status: StatusCode,
+        error: Option<XrpcErrorKind<get_record::Error>>,
+    ) -> atrium_api::xrpc::Error<get_record::Error> {
+        atrium_api::xrpc::Error::XrpcResponse(XrpcError { status, error })
+    }
+
+    #[test]
+    fn a_missing_record_is_recognized() {
+        let e = get_error(
+            StatusCode::BAD_REQUEST,
+            Some(XrpcErrorKind::Custom(get_record::Error::RecordNotFound(
+                Some("Could not locate record".into()),
+            ))),
+        );
+
+        assert!(is_record_not_found(&e));
+    }
+
+    /// Any other failure, such as the PDS being down, says nothing about
+    /// whether the record exists.
+    #[test]
+    fn other_get_failures_are_not_a_missing_record() {
+        assert!(!is_record_not_found(&get_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            None
+        )));
     }
 }
 

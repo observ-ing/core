@@ -547,6 +547,13 @@ component App
   // Links to the same sighting on other sites.
   state newLinks: string[] = []
   state newLinkDraft = ""
+  // The record key a failed save used: the next save of the same form sends it
+  // again, so an attempt that did reach observ.ing isn't created twice. "" for
+  // a form not yet saved; each form that opens starts over.
+  state newRkey = ""
+  // Whether this form has sent a save, so the failure of one sent from a form
+  // since closed doesn't hand its key to the next form.
+  state newSent = false
   // Editing or duplicating your own observation reuses the new one's form.
   // Its photos in order: `kept:<index>` for the observation's own, a path for a new one.
   state editOrder: string[] = []
@@ -1087,6 +1094,8 @@ component App
       newTaxonRank = rank
       newTaxonKingdom = kingdom
       newTaxonLabel = label
+      newRkey = ""
+      newSent = false
       nav = replace(nav, "/new")
 
   action openNew
@@ -1113,6 +1122,8 @@ component App
       newLinks = []
       newLinkDraft = ""
       newCrosspostTouched = false
+      newRkey = ""
+      newSent = false
       nav = push(nav, "/new")
   action choosePhotos
     showPicker("new-photos")
@@ -1197,7 +1208,8 @@ component App
     newLicense = v
   action saveNew
     if canSave
-      send created = createObservation(newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown, newCrosspost, "", newPhotos)
+      newSent = true
+      send created = createObservation(newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown, newCrosspost, "", newPhotos, newRkey)
   // A new observation of another organism in your own observation's photos: the
   // same photos, time and place, and its own species, count, notes and links.
   action openDuplicate
@@ -1224,10 +1236,13 @@ component App
     newLinkDraft = ""
     newCrosspostTouched = false
     editOrder = detail.photos.map(p => `kept:${p.index}`)
+    newRkey = ""
+    newSent = false
     nav = push(nav, path("duplicate", detail.did, detail.rkey))
   action saveDuplicate
     if canSave
-      send created = createObservation(newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown, newCrosspost, detail.uri, editOrder)
+      newSent = true
+      send created = createObservation(newPhotos, newTaxonName, newTaxonRank, newTaxonKingdom, newDateShown, newEndDate, newZoneSent, newLatShown, newLngShown, newUncertaintyShown, newQuantity, newQuantityType, newLinks, newNotes, newLicenseShown, newCrosspost, detail.uri, editOrder, newRkey)
   // Your own observation's form, filled in with what it says now.
   action openEdit
     newPhotos = []
@@ -1280,6 +1295,8 @@ component App
           let closed = back(nav)
           nav = go(closed, path("observation", r.did, r.rkey))
           newPhotos = []
+        if not r.ok and newSent
+          newRkey = r.rkey
       case none
         newPhotos = newPhotos
 
