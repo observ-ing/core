@@ -63,7 +63,7 @@ export const overlayBadgeSx = {
   fontWeight: 600,
 } as const;
 
-/** Full-bleed `<Box component="img">` fit for fixed-size thumbnails (upload previews, taxon-tree swatches, detail-page photo strips). */
+/** Full-bleed `<Box component="img">` (or `"video"`) cover fit: fixed-size thumbnails (upload previews, taxon-tree swatches, detail-page photo strips) and the Live ID camera feed. */
 export const coverImageSx = {
   width: "100%",
   height: "100%",
