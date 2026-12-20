@@ -135,17 +135,25 @@ impl<'a, C: TaxonomyCache, U: TaxonomyUpstream> Resolver<'a, C, U> {
 
     /// Resolve by scientific name with an optional kingdom hint. Returns
     /// `Ok(None)` if upstream has no match for the name.
+    ///
+    /// Without a kingdom, the cache isn't consulted: it holds whichever
+    /// readings of a homonym happen to have been fetched, so it can't tell
+    /// "Anisoptera" (the dragonflies) from *Anisoptera* (the trees), and would
+    /// answer with one of them where the upstream reports the name as
+    /// ambiguous.
     pub async fn resolve_by_name(
         &self,
         scientific_name: &str,
         kingdom_hint: Option<&str>,
     ) -> Result<Option<TaxonRow>, ResolveError> {
-        if let Some(row) = self
-            .cache
-            .get_by_name(scientific_name, kingdom_hint, self.upstream.source())
-            .await?
-        {
-            return Ok(Some(row));
+        if let Some(kingdom) = kingdom_hint {
+            if let Some(row) = self
+                .cache
+                .get_by_name(scientific_name, Some(kingdom), self.upstream.source())
+                .await?
+            {
+                return Ok(Some(row));
+            }
         }
         let Some(m) = self
             .upstream
@@ -441,6 +449,32 @@ mod tests {
         assert_eq!(upstream.name_calls(), 1);
         assert_eq!(cache.upserts(), 1);
         assert_eq!(cache.lookups(), 2);
+    }
+
+    #[tokio::test]
+    async fn no_kingdom_skips_the_cache() {
+        // Only the tree genus is cached; the upstream finds the name ambiguous
+        // without a kingdom. The cached homonym must not answer for it.
+        let mut trees = make_row(7, "Anisoptera", Some("Plantae"), "ACCEPTED");
+        trees.rank = "genus".to_string();
+        let cache = FakeCache::seeded(vec![trees]);
+        let upstream = FakeUpstream::default();
+        let resolver = Resolver::new(&cache, &upstream);
+
+        let row = resolver.resolve_by_name("Anisoptera", None).await.unwrap();
+
+        assert!(row.is_none());
+        assert_eq!(cache.lookups(), 0);
+        assert_eq!(upstream.name_calls(), 1);
+
+        // With the kingdom, the cached reading is still the answer.
+        let row = resolver
+            .resolve_by_name("Anisoptera", Some("Plantae"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.taxon_key, TaxonKey::gbif(7));
+        assert_eq!(upstream.name_calls(), 1);
     }
 
     #[tokio::test]

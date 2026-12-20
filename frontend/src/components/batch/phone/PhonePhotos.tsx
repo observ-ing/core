@@ -169,7 +169,7 @@ export function PhonePhotos({
   const handleDragStart = (event: DragEvent<HTMLElement>, photoId: string) => {
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", photoId);
-    setPhotoDragImage(event, event.currentTarget.querySelector("img"), theme.palette.primary.dark);
+    setPhotoDragImage(event, event.currentTarget.querySelector("img"), theme);
     // Deferred: re-rendering the source during dragstart can cancel the drag.
     setTimeout(() => {
       onDismissNotice();

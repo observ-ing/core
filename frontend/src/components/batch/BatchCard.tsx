@@ -168,11 +168,7 @@ export function BatchCard({
           draggable: true,
           onDragStart: (event: DragEvent<HTMLElement>) => {
             event.stopPropagation();
-            setPhotoDragImage(
-              event,
-              event.currentTarget.querySelector("img"),
-              theme.palette.primary.dark,
-            );
+            setPhotoDragImage(event, event.currentTarget.querySelector("img"), theme);
             onPhotoDragStart(event, photoId);
           },
         }

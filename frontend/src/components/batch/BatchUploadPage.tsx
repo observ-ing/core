@@ -783,7 +783,7 @@ export function BatchUploadPage() {
             <>
               <Box sx={{ flex: "1 1 280px", maxWidth: 420 }}>
                 <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1.5, mb: 0.75 }}>
-                  <Typography sx={{ fontWeight: 600 }}>Uploading</Typography>
+                  <StatusLine variant="body1">Uploading</StatusLine>
                   <Typography sx={{ color: "text.secondary" }}>
                     {uploadedCount} of {total} uploaded
                   </Typography>
