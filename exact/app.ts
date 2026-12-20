@@ -14,6 +14,7 @@ import type { RankFallback } from './bindings/RankFallback.ts';
 import { readExif } from './exif.ts';
 import { discard, enqueue, readQueue, retry, sendWaiting } from './queue.ts';
 import { WEB } from './web-origin.ts';
+import { newTid } from './shared/tid.ts';
 // The repo's lexicons and hosting costs, copied in by sync.ts (CI checks they match).
 import lexiconFiles from './data/lexicons.json';
 import costs from './data/transparency.json';
@@ -933,11 +934,15 @@ const sources: Sources = {
   // photos, time and place with: another organism in the same photos. `order`
   // is the photos in order as the edit form names them (`kept:<index>` for the
   // duplicated one's, which the appview points at rather than copying, else a
-  // new photo's path); without a duplicate, it's just the new photos.
+  // new photo's path); without a duplicate, it's just the new photos. `draftRkey`
+  // is the record key an earlier failed save of this form used (else ""): sent
+  // again, so an attempt that did reach the appview isn't created twice. A
+  // failure answers with the key it used, for the form to send next time.
   createObservation: async (
-    [paths, scientificName, rank, kingdom, eventDate, endDate, zone, latitude, longitude, uncertainty, quantity, quantityType, links, notes, license, crosspost, duplicateOf, order], store, storage,
+    [paths, scientificName, rank, kingdom, eventDate, endDate, zone, latitude, longitude, uncertainty, quantity, quantityType, links, notes, license, crosspost, duplicateOf, order, draftRkey], store, storage,
   ) => {
-    const fail = (error: string) => ({ ok: false, error, did: '', rkey: '' });
+    const rkey = draftRkey || newTid();
+    const fail = (error: string) => ({ ok: false, error, did: '', rkey });
     if (!kept(store)) return fail('Sign in first.');
     let request: CreateOccurrenceRequest;
     try {
@@ -971,6 +976,7 @@ const sources: Sources = {
         ...(notes.trim() ? { occurrenceRemarks: notes.trim() } : {}),
         ...(crosspost ? { crosspostToInaturalist: true } : {}),
         ...duplicate,
+        rkey,
       };
     } catch (e) {
       return fail((e as Error).message || 'A photo couldn’t be prepared. Try another.');
