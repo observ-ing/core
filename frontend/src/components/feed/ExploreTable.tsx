@@ -15,7 +15,7 @@ import type { Occurrence } from "../../services/types";
 import type { QualityIssue } from "../../bindings/QualityIssue";
 import { getImageUrl } from "../../services/api";
 import { getObservationUrl, getDisplayName } from "../../lib/utils";
-import { shouldItalicizeTaxonName } from "../common/TaxonLink";
+import { taxonNameFontStyle } from "../common/TaxonLink";
 import { TaxonThumbnail } from "../common/TaxonThumbnail";
 import { denseTableCellSx } from "../common/layoutSx";
 
@@ -115,7 +115,6 @@ const ExploreTableRow = memo(function ExploreTableRow({
   const navigate = useNavigate();
   const tax = obs.effectiveTaxonomy;
   const sciName = obs.communityId || tax?.scientificName || "Unknown";
-  const italic = shouldItalicizeTaxonName(sciName, tax?.rank);
   const issues = obs.qualityIssues ?? [];
 
   const quantity =
@@ -153,7 +152,7 @@ const ExploreTableRow = memo(function ExploreTableRow({
           sx={{ display: "block" }}
         />
       </TableCell>
-      <TableCell sx={{ fontStyle: italic ? "italic" : "normal", fontWeight: 500 }}>
+      <TableCell sx={{ fontStyle: taxonNameFontStyle(sciName, tax?.rank), fontWeight: 500 }}>
         {sciName}
       </TableCell>
       <TableCell>{text(tax?.vernacularName)}</TableCell>
