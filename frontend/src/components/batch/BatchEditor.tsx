@@ -25,8 +25,8 @@ import type { AncestorSelection } from "../identification/VisualIdCards";
 import type { SpeciesSuggestion } from "../../services/api";
 import type { BatchEdit, BatchObservation, BatchTaxon } from "../../lib/batchUpload";
 import { MAX_REMARK_LENGTH } from "../../lib/remarks";
-import { formatCoordinate, plural } from "../../lib/utils";
-import { monoStack } from "../../theme";
+import { plural } from "../../lib/utils";
+import { LocationReadout } from "./LocationReadout";
 
 const LocationPicker = lazy(() =>
   import("../map/LocationPicker").then((m) => ({ default: m.LocationPicker })),
@@ -360,12 +360,11 @@ function EditorFields({
         {!single && proposed && (
           <Paper variant="outlined" sx={{ mt: 1, p: 1.5, borderColor: "primary.main" }}>
             <Stack spacing={1}>
-              <Stack direction="row" sx={{ justifyContent: "space-between", gap: 1 }}>
-                <Typography sx={{ fontWeight: 600 }}>New location</Typography>
-                <Typography variant="body2" sx={{ fontFamily: monoStack }}>
-                  {formatCoordinate(proposed.latitude)}, {formatCoordinate(proposed.longitude)}
-                </Typography>
-              </Stack>
+              <LocationReadout
+                label="New location"
+                latitude={proposed.latitude}
+                longitude={proposed.longitude}
+              />
               <Button
                 variant="contained"
                 onClick={() => {

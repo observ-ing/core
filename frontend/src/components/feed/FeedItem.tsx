@@ -25,10 +25,16 @@ import {
 interface FeedItemProps {
   observation: Occurrence;
   onEdit?: (observation: Occurrence) => void;
+  onDuplicate?: (observation: Occurrence) => void;
   onDelete?: (observation: Occurrence) => void;
 }
 
-export const FeedItem = memo(function FeedItem({ observation, onEdit, onDelete }: FeedItemProps) {
+export const FeedItem = memo(function FeedItem({
+  observation,
+  onEdit,
+  onDuplicate,
+  onDelete,
+}: FeedItemProps) {
   // Like state lives in the query cache: the optimistic mutation patches the
   // occurrence in every cache that holds it, so reading the prop is reactive.
   const liked = observation.viewerHasLiked ?? false;
@@ -95,6 +101,7 @@ export const FeedItem = memo(function FeedItem({ observation, onEdit, onDelete }
               atUri={observation.uri}
               stopPropagation
               {...(isOwnPost && onEdit ? { onEdit: () => onEdit(observation) } : {})}
+              {...(isOwnPost && onDuplicate ? { onDuplicate: () => onDuplicate(observation) } : {})}
               {...(isOwnPost && onDelete ? { onDelete: () => onDelete(observation) } : {})}
             />
           </Box>

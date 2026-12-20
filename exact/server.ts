@@ -84,12 +84,16 @@ function overlay(d: Detail, viewer: boolean): Detail {
 type CreateBody = { latitude?: number; longitude?: number; coordinateUncertaintyInMeters?: number; eventDate?: string;
   images?: { data: string; mimeType: string }[]; license?: string; scientificName?: string; taxonRank?: string; kingdom?: string;
   occurrenceRemarks?: string; organismQuantity?: string; organismQuantityType?: string;
-  externalRecords?: { uri: string; service?: string }[] };
+  externalRecords?: { uri: string; service?: string }[];
+  duplicateOf?: string; photoOrder?: ({ retained: string } | { new: number })[]; eventRemarks?: string };
 const createdOnes = new Map<string, CreateBody>();
+// A duplicate's photos: the ones it shares with the observation it duplicates,
+// by blob CID, and its own, in its `photoOrder`, as the appview resolves them.
+const createdImages = new Map<string, { url: string; license?: string }[]>();
 let lastCreate: CreateBody | null = null;
 // Edits to recorded observations: the request, laid over the record as the
 // appview's ingester would, with a new CID.
-type UpdateBody = CreateBody & { uri: string; retainedBlobCids?: string[]; photoOrder?: ({ retained: string } | { new: number })[]; eventRemarks?: string };
+type UpdateBody = CreateBody & { uri: string; retainedBlobCids?: string[] };
 const edits = new Map<string, UpdateBody>();
 let lastUpdate: UpdateBody | null = null;
 function edited(d: Detail, r: UpdateBody): Detail {
@@ -132,7 +136,7 @@ function createdDetail(uri: string, r: CreateBody) {
       effectiveTaxonomy: named ? { scientificName: r.scientificName, rank: r.taxonRank, kingdom: r.kingdom } : undefined,
       eventDate: r.eventDate, location: { latitude: r.latitude, longitude: r.longitude, uncertaintyMeters: r.coordinateUncertaintyInMeters },
       occurrenceRemarks: r.occurrenceRemarks, organismQuantity: r.organismQuantity, organismQuantityType: r.organismQuantityType,
-      images: (r.images ?? []).map((_, i) => ({ url: `/media/blob/${PERSON.did}/bafynew${i}`, license: r.license })),
+      images: createdImages.get(uri) ?? (r.images ?? []).map((_, i) => ({ url: `/media/blob/${PERSON.did}/bafynew${i}`, license: r.license })),
       externalRecords: r.externalRecords ?? [], createdAt: new Date().toISOString(), likeCount: 0,
       qualityIssues: named ? [] : ['NO_CONSENSUS_ID'],
     },
@@ -247,10 +251,22 @@ const fixtures: Record<string, (req: Request & { params: Record<string, string> 
       : r.eventDate && r.eventDate.split('/').some((d) => Number.isNaN(Date.parse(d))) ? 'eventDate must be a date'
       : '';
     if (problem) return Response.json({ error: problem }, { status: 400, headers: CORS });
+    if (r.duplicateOf && !r.duplicateOf.endsWith(`/${OWN}`)) {
+      return Response.json({ error: 'You can only duplicate your own records' }, { status: 403, headers: CORS });
+    }
     const rkey = `new${createdOnes.size + 1}`;
     const uri = `at://${PERSON.did}/bio.lexicons.temp.v0-1.occurrence/${rkey}`;
     lastCreate = r;
     createdOnes.set(uri, r);
+    if (r.duplicateOf) {
+      const key = `/api/occurrences/${r.duplicateOf}`;
+      const edit = edits.get(r.duplicateOf);
+      const source = edit ? edited(RECORDED[key] as Detail, edit) : RECORDED[key] as Detail;
+      const had = ((source.occurrence as { images?: { url: string; license?: string }[] }).images ?? []);
+      const own = (r.images ?? []).map((_, i) => ({ url: `/media/blob/${PERSON.did}/bafynew${i}`, license: r.license }));
+      createdImages.set(uri, (r.photoOrder ?? had.map((img) => ({ retained: img.url.split('/').at(-1) ?? '' })))
+        .flatMap((e) => ('retained' in e ? had.filter((img) => img.url.split('/').at(-1) === e.retained).slice(0, 1) : own.slice(e.new, e.new + 1))));
+    }
     if ((r as { crosspostToInaturalist?: boolean }).crosspostToInaturalist && inatLogin) crossposts.set(uri, { status: 'pending', inatUrl: null });
     return Response.json({ success: true, uri, cid: 'bafyfixture' }, { headers: CORS });
   },

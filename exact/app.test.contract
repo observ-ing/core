@@ -634,6 +634,62 @@ test "an edit's photos can be put in a new order"
   expect state detail.photos.0.thumb == "http://127.0.0.1:8787/media/thumb/did:plc:fixturenaturalist/bafyedit1portrait"
   expect state detail.photos.1.thumb == "http://127.0.0.1:8787/media/thumb/did:plc:fixturenaturalist/bafyedit0"
 
+test "your own observation can be duplicated, sharing the photos it keeps"
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  tap "tab-explore"
+  clock data
+  tap "obs-3mzucjhpluy22"
+  clock data
+  clock settle
+  expect tree missing "duplicate-observation"
+  back
+  clock settle
+  // First give it two photos to share.
+  tap "obs-3mzvx3lfxlr22"
+  clock data
+  clock settle
+  tap "edit-observation"
+  clock settle
+  tap "new-add-photos"
+  pick "new-photos" "fixtures/photo-with-exif.jpg"
+  clock data
+  tap "new-add-photos"
+  pick "new-photos" "fixtures/oak-portrait.jpg"
+  clock data
+  tap "edit-save"
+  clock data
+  clock settle
+  tap "duplicate-observation"
+  clock settle
+  // The same photos, time and place; the species is for the other organism.
+  expect text "new-date" == "2026-11-09"
+  expect text "new-place" == "37.7664, -122.2807 (±50 m)"
+  expect tree missing "new-taxon"
+  expect tree has "edit-photo-1"
+  tap "edit-photo-0"
+  type "new-taxon-search" "gavia"
+  clock data
+  tap "new-found-0"
+  tap "duplicate-save"
+  clock data
+  clock settle
+  expect tree missing "duplicate-save"
+  expect text "detail-title" == "Gavia"
+  expect state detail.photos.length == 1
+  expect state detail.photos.0.thumb == "http://127.0.0.1:8787/media/thumb/did:plc:fixturenaturalist/bafyedit1portrait"
+  // Leave the detail after checking it: at a phone's width its first
+  // identification ends up half under the tab bar, and `scroll` only brings the
+  // section's heading into view (on CI's Linux fonts, not a Mac's).
+  tap "tab-account"
+  clock settle
+  expect text "account-name" == "Test Naturalist"
+
 test "the theme can be set, and it's kept"
   at "/account"
   epoch "2026-11-09T23:00:00Z"

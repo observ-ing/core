@@ -6,6 +6,7 @@
 //   app:/data/queue/<id>-<n>.jpg their photos
 import type { Storage } from './app.contract.d.ts';
 import type { CreateOccurrenceRequest } from './bindings/CreateOccurrenceRequest.ts';
+import { newTid } from './shared/tid.ts';
 
 // Needs app.ts's grants 'fs.read app:/data' and 'fs.write app:/data'.
 const FILE = 'app:/data/queue.json';
@@ -83,7 +84,10 @@ export function enqueue(
         await storage.fs.atomicWriteFile(path, bytes);
         photos.push(path);
       }
-      items.push({ id, title: d.title, thumb: d.thumb, status: 'waiting', error: '', attempts: 0, body: d.body, photos });
+      // Its record key, kept with it from the start, so a send that reached the
+      // appview but never heard back (the app closed mid-send, say) can't create it twice.
+      const body = { ...d.body, rkey: d.body.rkey || newTid() };
+      items.push({ id, title: d.title, thumb: d.thumb, status: 'waiting', error: '', attempts: 0, body, photos });
     }
     await writeQueue(storage, items);
     return drafts.length;
@@ -109,7 +113,11 @@ export function sendWaiting(
   toBase64: (bytes: Uint8Array) => string,
 ): Promise<Sent> {
   return inTurn(async () => {
-    let items = await readQueue(storage);
+    const read = await readQueue(storage);
+    // An item queued before items were given record keys gets one now, saved
+    // before anything is sent, as `enqueue` does.
+    let items = read.map((i) => (i.body.rkey ? i : { ...i, body: { ...i.body, rkey: newTid() } }));
+    if (items.some((item, n) => item !== read[n])) await writeQueue(storage, items);
     const result: Sent = { sent: 0, failed: 0, waiting: 0, offline: false, error: '', created: [] };
     const put = (next: Queued) => {
       items = items.map((i) => (i.id === next.id ? next : i));

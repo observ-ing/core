@@ -43,6 +43,11 @@ against the same appview.
   (`storage.fs.compressImage`) and sent as JPEGs. It's a pushed screen, not a
   sheet: Exact's web sheet grows with its content instead of scrolling.
   `tools/make-exif-fixture.ts` writes the EXIF test photo.
+- **Duplicate** (your own observation): the New Observation form for another
+  organism in the same photos, starting from the observation's photos, time
+  and place, with its own species, count, notes and links. The photos it
+  keeps are shared with the original (the appview's `duplicateOf` and
+  `photoOrder`), not uploaded again.
 - **Batch upload** (Home): many photos, one observation each, dated and placed
   from EXIF; one tap takes the model's guess per photo; photos without GPS can
   go at your location. **Uploads queue on the device** (`queue.ts`:

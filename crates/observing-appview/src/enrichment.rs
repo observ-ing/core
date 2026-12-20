@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use atproto_identity::{IdentityResolver, Profile};
+use observing_db::identifications::CommunityId;
 use observing_db::quality::QualityIssue;
 use observing_db::taxon_uri::{self, TaxonRef};
 use observing_db::types::{CommentRow, IdentificationRow, InteractionRow, OccurrenceRow};
@@ -309,8 +310,8 @@ pub async fn enrich_occurrences(
 
     // Stage 2: Resolve taxonomy. A page often repeats a taxon, and the
     // taxonomy caches don't coalesce concurrent misses, so look each distinct
-    // (name, picked taxon id, kingdom hint) up once — in parallel — and share
-    // the result.
+    // (name, taxon id, kingdom hint) up once — in parallel — and share the
+    // result.
     let lookups: Vec<Option<TaxonLookup>> = rows
         .iter()
         .map(|row| {
@@ -318,11 +319,12 @@ pub async fn enrich_occurrences(
                 .get(&row.uri)
                 .map(Vec::as_slice)
                 .unwrap_or_default();
-            community_ids.get(&row.uri).map(|name| {
+            community_ids.get(&row.uri).map(|community_id| {
+                let name = community_id.scientific_name.as_str();
                 (
-                    name.as_str(),
-                    picked_taxon_id(name, identifications),
-                    taxonomy_kingdom_hint(row.kingdom.as_deref(), identifications),
+                    name,
+                    lookup_taxon_id(community_id, identifications),
+                    taxonomy_kingdom_hint(name, row.kingdom.as_deref(), identifications),
                 )
             })
         })
@@ -364,7 +366,9 @@ pub async fn enrich_occurrences(
             .unwrap_or_default();
         let identification_count = identifications.len() as i64;
 
-        let community_id = community_ids.get(&row.uri).cloned();
+        let community_id = community_ids
+            .get(&row.uri)
+            .map(|community_id| community_id.scientific_name.clone());
         let effective_taxonomy = lookup.as_ref().map(|lookup| {
             effective_taxonomy(
                 lookup.0,
@@ -421,22 +425,61 @@ pub async fn enrich_occurrences(
 }
 
 /// What an occurrence's taxonomy lookup depends on: its community ID name,
-/// the taxon id (`gbif:NNN` / `col:ID`) an identification picked for that
-/// name, and the kingdom hint.
+/// the taxon id (`gbif:NNN` / `col:ID`) to look up first (see
+/// [`lookup_taxon_id`]), and the kingdom hint for a lookup by name.
 type TaxonLookup<'a> = (&'a str, Option<String>, Option<&'a str>);
 
-/// Kingdom hint for the GBIF lookup of an occurrence's community ID.
+/// The taxon id to look an occurrence's community ID up by, ahead of its
+/// name: the key `observing-resolve-taxa` gave it, else one an
+/// identification of the name picked.
 ///
-/// GBIF can't disambiguate genus-level names without a kingdom hint
-/// (e.g. "Pinus" in plants vs. unrelated genera in other kingdoms), so
-/// fall back to any identification's kingdom when the occurrence row
-/// doesn't carry one. Identifications all share at least the LCA's
-/// ancestry, so any identification's kingdom is safe to use.
+/// The resolver's key is what taxon pages and the explore filters already
+/// file the occurrence under, so the lineage shown agrees with them. It
+/// also covers IDs the name lookup can't: a homonym with no kingdom, keyed
+/// from an iNaturalist taxonID through Wikidata ("Anisoptera" with
+/// `inaturalist.org/taxa/47927`).
+fn lookup_taxon_id(
+    community_id: &CommunityId,
+    identifications: &[IdentificationRow],
+) -> Option<String> {
+    community_id
+        .accepted_taxon_key
+        .clone()
+        .or_else(|| picked_taxon_id(&community_id.scientific_name, identifications))
+}
+
+/// Kingdom hint for the checklist lookup of an occurrence's community ID.
+///
+/// The checklist can't tell homonyms apart without a kingdom ("Anisoptera"
+/// is both the dragonfly suborder and a genus of dipterocarp trees). Taken,
+/// in order, from:
+///
+/// 1. an identification of the community ID's own name;
+/// 2. the occurrence row;
+/// 3. the other identifications, but only when every one that names a
+///    kingdom names the same one.
+///
+/// Other identifications can disagree with the community ID down to the
+/// kingdom: one dragonfly observation also carries a "Tracheophyta" ID for
+/// the plant it's perched on, and taking that kingdom filed "Anisoptera"
+/// under the trees. With no agreed kingdom there's no hint, and a homonym
+/// stays unresolved rather than resolving to the wrong taxon.
 fn taxonomy_kingdom_hint<'a>(
+    effective_name: &str,
     occurrence_kingdom: Option<&'a str>,
     identifications: &'a [IdentificationRow],
 ) -> Option<&'a str> {
-    occurrence_kingdom.or_else(|| identifications.iter().find_map(|id| id.kingdom.as_deref()))
+    let of_name = identifications
+        .iter()
+        .filter(|id| id.scientific_name == effective_name)
+        .find_map(|id| id.kingdom.as_deref());
+    of_name.or(occurrence_kingdom).or_else(|| {
+        let mut kingdoms = identifications
+            .iter()
+            .filter_map(|id| id.kingdom.as_deref());
+        let first = kingdoms.next()?;
+        kingdoms.all(|k| k == first).then_some(first)
+    })
 }
 
 /// Taxon id (`gbif:NNN` / `col:ID`) named by an identification of the
@@ -810,5 +853,115 @@ mod tests {
         assert!(summary.handle.is_none());
         assert!(summary.display_name.is_none());
         assert!(summary.avatar.is_none());
+    }
+
+    fn ident(name: &str, kingdom: Option<&str>) -> IdentificationRow {
+        IdentificationRow {
+            uri: format!("at://did:plc:test/bio.lexicons.temp.v0-1.identification/{name}"),
+            cid: "cid".into(),
+            did: "did:plc:test".into(),
+            subject_uri: "at://did:plc:test/bio.lexicons.temp.v0-1.occurrence/1".into(),
+            subject_cid: "cid".into(),
+            scientific_name: name.into(),
+            taxon_rank: None,
+            identification_qualifier: None,
+            taxon_id: None,
+            identification_verification_status: None,
+            type_status: None,
+            date_identified: Utc::now(),
+            kingdom: kingdom.map(str::to_string),
+            phylum: None,
+            class: None,
+            order_: None,
+            family: None,
+            genus: None,
+        }
+    }
+
+    #[test]
+    fn kingdom_hint_ignores_a_disagreeing_id_in_another_kingdom() {
+        // The newest ID is the plant the dragonfly is perched on; the
+        // community ID's own identification says Animalia.
+        let ids = [
+            ident("Tracheophyta", Some("Plantae")),
+            ident("Anisoptera", Some("Animalia")),
+            ident("Celithemis martha", Some("Animalia")),
+        ];
+        assert_eq!(
+            taxonomy_kingdom_hint("Anisoptera", None, &ids),
+            Some("Animalia")
+        );
+    }
+
+    #[test]
+    fn kingdom_hint_prefers_the_community_id_over_the_occurrence() {
+        let ids = [ident("Anisoptera", Some("Animalia"))];
+        assert_eq!(
+            taxonomy_kingdom_hint("Anisoptera", Some("Plantae"), &ids),
+            Some("Animalia")
+        );
+    }
+
+    #[test]
+    fn kingdom_hint_falls_back_to_the_occurrence() {
+        let ids = [ident("Anisoptera", None), ident("Quercus", Some("Plantae"))];
+        assert_eq!(
+            taxonomy_kingdom_hint("Anisoptera", Some("Animalia"), &ids),
+            Some("Animalia")
+        );
+    }
+
+    #[test]
+    fn kingdom_hint_takes_other_ids_only_when_they_agree() {
+        let agree = [
+            ident("Anisoptera", None),
+            ident("Celithemis martha", Some("Animalia")),
+            ident("Libellulidae", Some("Animalia")),
+        ];
+        assert_eq!(
+            taxonomy_kingdom_hint("Anisoptera", None, &agree),
+            Some("Animalia")
+        );
+
+        let disagree = [
+            ident("Anisoptera", None),
+            ident("Tracheophyta", Some("Plantae")),
+            ident("Celithemis martha", Some("Animalia")),
+        ];
+        assert_eq!(taxonomy_kingdom_hint("Anisoptera", None, &disagree), None);
+    }
+
+    fn community_id(name: &str, key: Option<&str>) -> CommunityId {
+        CommunityId {
+            scientific_name: name.into(),
+            accepted_taxon_key: key.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn lookup_taxon_id_prefers_the_resolved_key() {
+        let mut picked = ident("Anisoptera", None);
+        picked.taxon_id = Some("https://www.catalogueoflife.org/data/taxon/WFZ".into());
+        assert_eq!(
+            lookup_taxon_id(&community_id("Anisoptera", Some("col:9WLT3")), &[picked]),
+            Some("col:9WLT3".into())
+        );
+    }
+
+    #[test]
+    fn lookup_taxon_id_falls_back_to_a_picked_taxon_id() {
+        let mut picked = ident("Anisoptera", None);
+        picked.taxon_id = Some("https://www.catalogueoflife.org/data/taxon/9WLT3".into());
+        assert_eq!(
+            lookup_taxon_id(&community_id("Anisoptera", None), &[picked]),
+            Some("col:9WLT3".into())
+        );
+        // An iNaturalist taxonID isn't one the checklist can look up.
+        let mut inat = ident("Anisoptera", None);
+        inat.taxon_id = Some("https://www.inaturalist.org/taxa/47927".into());
+        assert_eq!(
+            lookup_taxon_id(&community_id("Anisoptera", None), &[inat]),
+            None
+        );
     }
 }

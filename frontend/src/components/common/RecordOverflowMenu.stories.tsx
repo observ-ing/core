@@ -25,3 +25,8 @@ export const WithEdit: Story = {
 export const WithEditAndDelete: Story = {
   args: { onEdit: () => {}, onDelete: () => {} },
 };
+
+/** The owner's menu on an observation, which can also be duplicated. */
+export const WithEditDuplicateAndDelete: Story = {
+  args: { onEdit: () => {}, onDuplicate: () => {}, onDelete: () => {} },
+};

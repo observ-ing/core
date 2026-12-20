@@ -1,6 +1,6 @@
 import { Box, Typography, type TypographyProps } from "@mui/material";
 import type { TaxaResult } from "../../services/types";
-import { shouldItalicizeTaxonName } from "./TaxonLink";
+import { taxonNameFontStyle } from "./TaxonLink";
 
 /**
  * "syn. Eriobotrya japonica": the synonym a search result matched, which
@@ -14,11 +14,10 @@ export function MatchedSynonym({
   const synonym = taxon.matchedSynonym;
   if (!synonym) return null;
   // A synonym has the rank of the taxon it stands for.
-  const italic = shouldItalicizeTaxonName(synonym, taxon.rank);
   return (
     <Typography {...typographyProps}>
       syn.{" "}
-      <Box component="span" sx={{ fontStyle: italic ? "italic" : "normal" }}>
+      <Box component="span" sx={{ fontStyle: taxonNameFontStyle(synonym, taxon.rank) }}>
         {synonym}
       </Box>
     </Typography>
