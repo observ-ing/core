@@ -257,6 +257,46 @@ test.describe("Upload Modal - Logged In", () => {
     }
   });
 
+  // An attempt that failed may still have reached the server, so trying
+  // again names the same record key, which the server treats as a retry:
+  // React Query's own retry of the mutation, and the user's second submit.
+  test("submitting again after a failure sends the same record key", async ({
+    authenticatedPage: page,
+  }) => {
+    const rkeys: unknown[] = [];
+    await page.route("**/api/occurrences", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      rkeys.push(route.request().postDataJSON().rkey);
+      return rkeys.length <= 2
+        ? route.fulfill({ status: 500, json: { error: "Internal server error" } })
+        : route.fulfill({
+            json: {
+              uri: "at://did:plc:test123/bio.lexicons.temp.v0-1.occurrence/abc123",
+              cid: "bafytest",
+            },
+          });
+    });
+
+    await page.goto("/");
+    await openUploadModal(page);
+    await gotoUploadStep(page, "Identify");
+    await revealCoordinateInputs(page);
+    const latInput = page.getByLabel("Latitude");
+    await latInput.scrollIntoViewIfNeeded();
+    await latInput.fill("37.7749");
+    await page.getByLabel("Longitude").fill("-122.4194");
+
+    const submitButton = page.getByRole("button", { name: /Submit/i });
+    await submitButton.click();
+    await expect(page.getByText(/Failed to submit/)).toBeVisible();
+    expect(rkeys).toHaveLength(2);
+    await submitButton.click();
+    await expect.poll(() => rkeys.length).toBe(3);
+
+    expect(rkeys[0]).toMatch(/^[234567abcdefghij][234567abcdefghijklmnopqrstuvwxyz]{12}$/);
+    expect(new Set(rkeys).size).toBe(1);
+  });
+
   test("submitting a large image sends a payload exceeding 2MB", async ({
     authenticatedPage: page,
   }) => {

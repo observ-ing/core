@@ -69,6 +69,7 @@ import { isHeic } from "../../lib/heic";
 import { IMAGE_INPUT_ACCEPT, MAX_IMAGES, formatMegabytes } from "../../lib/imageSelection";
 import { DEFAULT_LICENSE } from "../../lib/licenses";
 import { warmSpeciesId } from "../../lib/speciesIdWarmup";
+import { newTid } from "../../lib/tid";
 import { fileToBase64, getErrorMessage, plural } from "../../lib/utils";
 import { BatchCard, KEEPS_SELECTION, type CardDropState } from "./BatchCard";
 import { useMarqueeSelection } from "./useMarqueeSelection";
@@ -194,6 +195,10 @@ export function BatchUploadPage() {
   // deferred setDrag lands, and has to know what is being dragged.
   const dragRef = useRef<Drag | null>(null);
   const cancelledRef = useRef(false);
+  // Each card's record key, chosen at its first upload and kept, so retrying a
+  // card whose upload failed (but may have reached the server) can't create
+  // its observation twice.
+  const rkeysRef = useRef(new Map<string, string>());
   const fileInputRef = useRef<HTMLInputElement>(null);
   // The observation the photos being picked are for, if they aren't to start their own.
   const pickTargetRef = useRef<BatchObservation | undefined>(undefined);
@@ -387,11 +392,18 @@ export function BatchUploadPage() {
           })),
         );
         const input = toObservationInput(observation, license, images);
-        const result = await submitObservation(
-          crosspostDefault === undefined
-            ? input
-            : { ...input, crosspostToInaturalist: observation.crosspost ?? crosspostDefault },
-        );
+        let rkey = rkeysRef.current.get(observation.id);
+        if (!rkey) {
+          rkey = newTid();
+          rkeysRef.current.set(observation.id, rkey);
+        }
+        const result = await submitObservation({
+          ...input,
+          rkey,
+          ...(crosspostDefault === undefined
+            ? {}
+            : { crosspostToInaturalist: observation.crosspost ?? crosspostDefault }),
+        });
         if (user) {
           prependOccurrence(
             makeTombstoneOccurrence({
@@ -771,7 +783,7 @@ export function BatchUploadPage() {
             <>
               <Box sx={{ flex: "1 1 280px", maxWidth: 420 }}>
                 <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1.5, mb: 0.75 }}>
-                  <Typography sx={{ fontWeight: 600 }}>Uploading</Typography>
+                  <StatusLine variant="body1">Uploading</StatusLine>
                   <Typography sx={{ color: "text.secondary" }}>
                     {uploadedCount} of {total} uploaded
                   </Typography>

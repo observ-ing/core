@@ -22,7 +22,7 @@ export const captionIconSx = { fontSize: 16 } as const;
 /** Glyph size for leading icons in section headers, detail rows and badges. */
 export const rowIconSx = { fontSize: 18 } as const;
 
-/** Font size for fine print smaller than `caption` (photo license credits, rank labels). */
+/** Font size for fine print smaller than `caption` (photo license credits, rank labels, `labelChipSx` badges). */
 export const finePrintFontSize = "0.65rem";
 
 /** Secondary-line font size on the phone batch screens (row labels, subtitles, tab captions). */
@@ -63,7 +63,7 @@ export const overlayBadgeSx = {
   fontWeight: 600,
 } as const;
 
-/** Full-bleed `<Box component="img">` fit for fixed-size thumbnails (upload previews, taxon-tree swatches, detail-page photo strips). */
+/** Full-bleed `<Box component="img">` (or `"video"`) cover fit: fixed-size thumbnails (upload previews, taxon-tree swatches, detail-page photo strips) and the Live ID camera feed. */
 export const coverImageSx = {
   width: "100%",
   height: "100%",
