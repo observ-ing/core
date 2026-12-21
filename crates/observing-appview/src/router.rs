@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use axum::extract::DefaultBodyLimit;
-use axum::http::{header, Method};
+use axum::http::{header, HeaderName, Method};
 use axum::middleware as axum_middleware;
 use axum::routing::{get, post};
 use axum::Router;
@@ -26,6 +26,7 @@ pub fn api(state: AppState, cors_origins: &[String], task_routes: bool) -> Route
             .allow_origin(Any)
             .allow_methods(Any)
             .allow_headers(Any)
+            .expose_headers([HeaderName::from_static(routes::taxonomy::HAS_MORE_HEADER)])
     } else {
         let origins: Vec<_> = cors_origins.iter().filter_map(|o| o.parse().ok()).collect();
         CorsLayer::new()
@@ -33,6 +34,7 @@ pub fn api(state: AppState, cors_origins: &[String], task_routes: bool) -> Route
             .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
             .allow_headers([header::CONTENT_TYPE, header::COOKIE, header::AUTHORIZATION])
             .allow_credentials(true)
+            .expose_headers([HeaderName::from_static(routes::taxonomy::HAS_MORE_HEADER)])
     };
 
     // Routes that fetch from other servers for anonymous callers. Login is a

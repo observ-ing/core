@@ -2,12 +2,12 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 /**
- * Batch-fetch taxon thumbnail images from Wikidata using a single SPARQL query.
+ * Batch-fetch taxon thumbnail images from Wikidata using SPARQL queries.
  * Uses P225 (taxon name) to match taxa and P18 (image) to get images.
  * Returns a map of taxon name → thumbnail URL.
  *
  * Backed by TanStack Query: the whole name set is one query (so a taxon page's
- * names still resolve in a single SPARQL request), cached + persisted to
+ * names still resolve in one batch of SPARQL requests), cached + persisted to
  * IndexedDB and never refetched (taxon images are effectively static).
  */
 export function useWikidataThumbnails(names: string[], size: number = 48): Map<string, string> {
@@ -27,11 +27,29 @@ export function useWikidataThumbnails(names: string[], size: number = 48): Map<s
   return useMemo(() => new Map(Object.entries(data ?? {})), [data]);
 }
 
+/** Names per SPARQL request, keeping each GET URL well under length limits. */
+const CHUNK_SIZE = 100;
+
 /**
- * Fetch thumbnails for `names` in one SPARQL request. Returns a plain object
- * (not a Map) so the persisted query cache can JSON-serialize it.
+ * Fetch thumbnails for `names`, in parallel SPARQL requests of up to
+ * CHUNK_SIZE names. Returns a plain object (not a Map) so the persisted
+ * query cache can JSON-serialize it.
  */
 async function fetchBatch(
+  names: string[],
+  size: number,
+  signal: AbortSignal,
+): Promise<Record<string, string>> {
+  const chunks: string[][] = [];
+  for (let i = 0; i < names.length; i += CHUNK_SIZE) {
+    chunks.push(names.slice(i, i + CHUNK_SIZE));
+  }
+  const parts = await Promise.all(chunks.map((chunk) => fetchChunk(chunk, size, signal)));
+  return Object.assign({}, ...parts);
+}
+
+/** Fetch thumbnails for `names` in one SPARQL request. */
+async function fetchChunk(
   names: string[],
   size: number,
   signal: AbortSignal,

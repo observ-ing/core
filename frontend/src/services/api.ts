@@ -409,9 +409,34 @@ export async function fetchTaxonObservations(
 /**
  * Fetch children of a taxon (for tree lazy-loading).
  */
-export async function fetchTaxonChildren(kingdom: string, name: string): Promise<TaxaResult[]> {
-  const url = `${API_BASE}/api/taxa/${encodeURIComponent(kingdom)}/${encodeURIComponent(name)}/children`;
-  return fetchApi(url, "Failed to fetch taxon children");
+/** How many children the taxon tree fetches per page. */
+export const TAXON_CHILDREN_PAGE_SIZE = 50;
+
+export interface TaxonChildrenPage {
+  children: TaxaResult[];
+  /** Whether there are more children at `offset + limit`. */
+  hasMore: boolean;
+}
+
+/**
+ * Fetch one page of a taxon's children. `offset` counts the taxonomy's own
+ * entries, so advance it by `limit` rather than by `children.length` (the
+ * server drops unaccepted/duplicate names, so a page can come back short).
+ */
+export async function fetchTaxonChildren(
+  kingdom: string,
+  name: string,
+  offset = 0,
+  limit = TAXON_CHILDREN_PAGE_SIZE,
+): Promise<TaxonChildrenPage> {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+  const url = `${API_BASE}/api/taxa/${encodeURIComponent(kingdom)}/${encodeURIComponent(name)}/children?${params}`;
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(await extractErrorMessage(response, "Failed to fetch taxon children"));
+  }
+  const children: TaxaResult[] = await response.json();
+  return { children, hasMore: response.headers.get("x-has-more") === "true" };
 }
 
 export async function likeObservation(
