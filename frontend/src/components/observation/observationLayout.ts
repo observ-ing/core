@@ -1,5 +1,16 @@
 import type { SxProps, Theme } from "@mui/material";
 
+/** Scrolling viewport around the observation page (loading, not-found and loaded states) */
+export const OBSERVATION_SCROLL_SX = { flex: 1, overflow: "auto" } as const;
+
+/** Full-height paper sheet the observation page (and its loading skeleton) sits on */
+export const OBSERVATION_PAGE_SX = {
+  minHeight: "100%",
+  display: "flex",
+  flexDirection: "column",
+  bgcolor: "background.paper",
+} as const;
+
 /** Backdrop panel around the photo, shared between ObservationDetail and ObservationDetailSkeleton */
 export const OBSERVATION_PHOTO_STAGE_SX: SxProps<Theme> = {
   bgcolor: (theme) => theme.palette.overlay["backdrop"],

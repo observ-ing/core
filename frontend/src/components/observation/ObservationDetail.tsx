@@ -39,10 +39,12 @@ import {
   OBSERVATION_CONTENT_SX,
   OBSERVATION_HEADER_DIVIDER_SX,
   OBSERVATION_OBSERVER_ROW_SX,
+  OBSERVATION_PAGE_SX,
   OBSERVATION_PHOTO_LICENSE_SX,
   OBSERVATION_PHOTO_MAX_HEIGHT,
   OBSERVATION_PHOTO_RADIUS,
   OBSERVATION_PHOTO_STAGE_SX,
+  OBSERVATION_SCROLL_SX,
   OBSERVATION_SECTION_SPACING,
   OBSERVATION_SPECIES_HEADER_SX,
 } from "./observationLayout";
@@ -113,17 +115,8 @@ export function ObservationDetail() {
 
   if (loading) {
     return (
-      <Box sx={{ flex: 1, overflow: "auto" }}>
-        <Container
-          maxWidth="md"
-          disableGutters
-          sx={{
-            minHeight: "100%",
-            display: "flex",
-            flexDirection: "column",
-            bgcolor: "background.paper",
-          }}
-        >
+      <Box sx={OBSERVATION_SCROLL_SX}>
+        <Container maxWidth="md" disableGutters sx={OBSERVATION_PAGE_SX}>
           <ObservationDetailSkeleton />
         </Container>
       </Box>
@@ -132,7 +125,7 @@ export function ObservationDetail() {
 
   if (!observation) {
     return (
-      <Box sx={{ flex: 1, overflow: "auto" }}>
+      <Box sx={OBSERVATION_SCROLL_SX}>
         <FullPageStatus
           icon={<SearchOffIcon />}
           title={atUri ? "Observation not found" : "No observation URI provided"}
@@ -163,17 +156,8 @@ export function ObservationDetail() {
   const isOwner = user?.did === observation.observer.did;
 
   return (
-    <Box sx={{ flex: 1, overflow: "auto" }}>
-      <Container
-        maxWidth="md"
-        disableGutters
-        sx={{
-          minHeight: "100%",
-          display: "flex",
-          flexDirection: "column",
-          bgcolor: "background.paper",
-        }}
-      >
+    <Box sx={OBSERVATION_SCROLL_SX}>
+      <Container maxWidth="md" disableGutters sx={OBSERVATION_PAGE_SX}>
         {/* Header */}
         <Box sx={detailHeaderSx}>
           <IconButton onClick={handleBack} aria-label="Back" sx={{ mr: 1 }}>
