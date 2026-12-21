@@ -256,6 +256,7 @@ describe("combining", () => {
     );
 
     expect(photoIds(state)).toEqual([["a"], ["b", "c"]]);
+    expect(state.selected).toEqual([]);
   });
 
   it("refuses a combine that would exceed the per-observation photo limit", () => {
@@ -290,6 +291,7 @@ describe("splitting", () => {
       { type: "addPhotos", photos: [photo("a"), photo("b", EMPTY_EXIF), photo("c")] },
       { type: "selectAll", ids: ["o1", "o2", "o3"] },
       { type: "combineSelected" },
+      { type: "select", id: "o1", additive: false },
       {
         type: "edit",
         patch: { remarks: "shared", crosspost: false, taxon: { name: "Quercus" } },
@@ -315,7 +317,7 @@ describe("splitting", () => {
     // The first photo keeps the observation; the rest start over.
     expect(state.observations.map((o) => o.remarks)).toEqual(["shared", "", ""]);
     expect(state.observations[2]).toMatchObject({ date: "2026-10-03T10:42", latitude: 37.905 });
-    expect(state.selected).toHaveLength(3);
+    expect(state.selected).toEqual([]);
   });
 
   it("does nothing when a whole observation is dragged to a new one", () => {

@@ -294,10 +294,10 @@ export function batchReducer(state: BatchState, action: BatchAction): BatchState
       const [target, ...rest] = picked;
       if (!target) return state;
       const photoIds = rest.flatMap((o) => o.photos.map((p) => p.id));
-      return movePhotos(state, photoIds, target.id);
+      return { ...movePhotos(state, photoIds, target.id), selected: [] };
     }
     case "splitSelected":
-      return splitSelected(state);
+      return { ...splitSelected(state), selected: [] };
     case "splitPhotos":
       return splitPhotos(state, action.observationId, action.photoIds);
     case "removePhotos": {
