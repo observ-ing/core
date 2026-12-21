@@ -1229,6 +1229,32 @@ test "offline, a banner says so, and Try Again recovers"
   expect tree missing "offline-banner"
   expect text "obs-title-3mzucjhpluy22" == "Common Loon"
 
+test "signed in, a launch offline stays signed in, and Try Again recovers"
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  fail fetch "http://127.0.0.1:8787/oauth/me"
+  fail fetch "http://127.0.0.1:8787/api/feeds/home"
+  reload
+  clock data
+  expect text "account-name" == "Test Naturalist"
+  expect text "account-handle" == "@naturalist.test"
+  tap "tab-home"
+  clock data
+  expect tree has "home-batch"
+  expect tree missing "home-sign-in"
+  expect tree has "offline-banner"
+  pass fetch "http://127.0.0.1:8787/oauth/me"
+  pass fetch "http://127.0.0.1:8787/api/feeds/home"
+  tap "offline-retry"
+  clock data
+  expect tree missing "offline-banner"
+  expect tree missing "home-empty"
+
 test "a profile lists the person's identifications too"
   epoch "2026-11-09T23:00:00Z"
   clock data
