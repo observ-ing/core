@@ -26,6 +26,7 @@ import {
   coverImageSx,
   overlayBadgeSx,
   rowIconSx,
+  rowThumbSize,
   thumbnailFrameSx,
 } from "../common/layoutSx";
 import { InsertionBar } from "../common/InsertionBar";
@@ -76,8 +77,6 @@ export interface BatchCardProps {
   onRetry: () => void;
   onRemove: () => void;
 }
-
-const THUMB_SIZE = 56;
 
 export function formatBatchDate(observation: BatchObservation): string {
   const { date, endDate } = observation;
@@ -168,11 +167,7 @@ export function BatchCard({
           draggable: true,
           onDragStart: (event: DragEvent<HTMLElement>) => {
             event.stopPropagation();
-            setPhotoDragImage(
-              event,
-              event.currentTarget.querySelector("img"),
-              theme.palette.primary.dark,
-            );
+            setPhotoDragImage(event, event.currentTarget.querySelector("img"), theme);
             onPhotoDragStart(event, photoId);
           },
         }
@@ -367,8 +362,8 @@ export function BatchCard({
                 title={photo.file.name}
                 {...photoDragProps(photo.id)}
                 sx={{
-                  width: THUMB_SIZE,
-                  height: THUMB_SIZE,
+                  width: rowThumbSize,
+                  height: rowThumbSize,
                   ...thumbnailFrameSx,
                   bgcolor: "action.hover",
                   opacity: draggingPhotoId === photo.id ? 0.3 : 1,

@@ -80,6 +80,7 @@ import { convertHeicFiles, isHeic } from "../../lib/heic";
 import { readPhotoExif } from "../../lib/exif";
 import { taxonFields, toEventDate } from "../../lib/observationInput";
 import { MAX_REMARK_LENGTH } from "../../lib/remarks";
+import { newTid } from "../../lib/tid";
 import { DEFAULT_LICENSE } from "../../lib/licenses";
 import { warmSpeciesId } from "../../lib/speciesIdWarmup";
 
@@ -275,6 +276,10 @@ export function UploadModal() {
   // form was reset (e.g. the modal closed) in the meantime.
   const imageCountRef = useRef(0);
   const formGenerationRef = useRef(0);
+  // The new observation's record key, chosen at its first submit and kept
+  // until the form resets, so submitting again after a failure (which may
+  // have reached the server) can't create it twice.
+  const draftRkeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     imageCountRef.current = photos.length;
@@ -385,6 +390,7 @@ export function UploadModal() {
 
   const resetForm = () => {
     formGenerationRef.current += 1;
+    draftRkeyRef.current = null;
     setActiveStep(STEP_PHOTOS);
     setSpecies("");
     setMatchedTaxon(null);
@@ -693,9 +699,11 @@ export function UploadModal() {
         { onSuccess, onError },
       );
     } else {
+      draftRkeyRef.current ??= newTid();
       submitObs.mutate(
         {
           ...commonPayload,
+          rkey: draftRkeyRef.current,
           ...(offerCrosspost ? { crosspostToInaturalist: crosspost } : {}),
           ...(isDuplicateMode && duplicatingObservation
             ? { duplicateOf: duplicatingObservation.uri, photoOrder }

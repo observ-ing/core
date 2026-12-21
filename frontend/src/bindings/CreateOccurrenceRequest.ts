@@ -78,4 +78,13 @@ export type CreateOccurrenceRequest = {
    * index. Every entry of `images` must appear in it exactly once.
    */
   photoOrder?: Array<PhotoOrderEntry>;
+  /**
+   * Record key for the new occurrence, a TID the client chose once for
+   * this draft and sends on every attempt to create it. When the caller's
+   * repo already holds an occurrence at this key (an earlier attempt got
+   * through, though its response never arrived), the request is applied to
+   * that occurrence instead of creating another. Omitted, the server
+   * chooses a key.
+   */
+  rkey?: string;
 };

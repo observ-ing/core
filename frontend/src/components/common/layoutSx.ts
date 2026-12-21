@@ -22,7 +22,7 @@ export const captionIconSx = { fontSize: 16 } as const;
 /** Glyph size for leading icons in section headers, detail rows and badges. */
 export const rowIconSx = { fontSize: 18 } as const;
 
-/** Font size for fine print smaller than `caption` (photo license credits, rank labels). */
+/** Font size for fine print smaller than `caption` (photo license credits, rank labels, `labelChipSx` badges). */
 export const finePrintFontSize = "0.65rem";
 
 /** Secondary-line font size on the phone batch screens (row labels, subtitles, tab captions). */
@@ -63,7 +63,7 @@ export const overlayBadgeSx = {
   fontWeight: 600,
 } as const;
 
-/** Full-bleed `<Box component="img">` fit for fixed-size thumbnails (upload previews, taxon-tree swatches, detail-page photo strips). */
+/** Full-bleed `<Box component="img">` (or `"video"`) cover fit: fixed-size thumbnails (upload previews, taxon-tree swatches, detail-page photo strips) and the Live ID camera feed. */
 export const coverImageSx = {
   width: "100%",
   height: "100%",
@@ -79,6 +79,17 @@ export const panelRadius = 1.5;
 
 /** Rounded, clipped frame for photo thumbnails (upload previews, photo strips, batch cards). */
 export const thumbnailFrameSx = { borderRadius: 1, overflow: "hidden" } as const;
+
+/** Edge length (px) of the square cover thumbnail at the head of a batch row or card. */
+export const rowThumbSize = 56;
+
+/** Fixed-size, non-shrinking thumbnail frame at the head of a batch row (phone upload list, suggestion row). */
+export const rowThumbSx = {
+  width: rowThumbSize,
+  height: rowThumbSize,
+  flexShrink: 0,
+  ...thumbnailFrameSx,
+} as const;
 
 /**
  * Frosted "glass" backdrop shared by sticky/translucent surfaces (the app's

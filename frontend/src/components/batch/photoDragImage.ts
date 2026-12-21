@@ -1,3 +1,4 @@
+import type { Theme } from "@mui/material";
 import type { DragEvent } from "react";
 
 const SIZE = 96;
@@ -7,12 +8,17 @@ const TAG_HEIGHT = 30;
  * Drag preview for one photo pulled out of a multi-photo observation: the
  * photo alone with a "1 photo" tag, so it can't be mistaken for dragging the
  * whole card. Falls back to the browser's default preview if drawing fails.
+ *
+ * Canvas can't read the theme through CSS, so the accent colour, label colour
+ * and type stack are taken from the theme here rather than at each call site.
  */
 export function setPhotoDragImage(
   event: DragEvent,
   image: HTMLImageElement | null,
-  color: string,
+  theme: Theme,
 ): void {
+  const color = theme.palette.primary.dark;
+  const { fontFamily, subtitle2 } = theme.typography;
   try {
     const canvas = document.createElement("canvas");
     canvas.width = SIZE;
@@ -39,8 +45,8 @@ export function setPhotoDragImage(
     ctx.roundRect(14, SIZE + 6, SIZE - 28, 24, 12);
     ctx.fillStyle = color;
     ctx.fill();
-    ctx.fillStyle = "#ffffff";
-    ctx.font = '600 13px "DM Sans", system-ui, sans-serif';
+    ctx.fillStyle = theme.palette.common.white;
+    ctx.font = `${String(subtitle2.fontWeight)} 13px ${String(fontFamily)}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("1 photo", SIZE / 2, SIZE + 19);

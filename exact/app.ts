@@ -14,6 +14,7 @@ import type { RankFallback } from './bindings/RankFallback.ts';
 import { readExif } from './exif.ts';
 import { discard, enqueue, readQueue, retry, sendWaiting } from './queue.ts';
 import { WEB } from './web-origin.ts';
+import { newTid } from './shared/tid.ts';
 // The repo's lexicons and hosting costs, copied in by sync.ts (CI checks they match).
 import lexiconFiles from './data/lexicons.json';
 import costs from './data/transparency.json';
@@ -68,7 +69,8 @@ type ProfileFeedResponse = Paged & {
   counts: { observations: number; identifications: number; species: number };
 };
 
-type Kept = { token: string; did: string };
+// The token, whose it is, and who the appview last said that was (for a launch offline).
+type Kept = { token: string; did: string; handle?: string; name?: string; avatar?: string };
 const kept = (store: Store): Kept | null => {
   try {
     const raw = store.get(SESSION);
@@ -98,6 +100,15 @@ async function get<T>(path: string, store: Store): Promise<T> {
   if (!response.ok) throw new ApiError(response.status, `${path} answered ${response.status}.`);
   return (await response.json()) as T;
 }
+
+// A URL, or null when the text isn't one.
+const urlOf = (s: string): URL | null => {
+  try {
+    return new URL(s);
+  } catch {
+    return null;
+  }
+};
 
 const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -755,22 +766,36 @@ const sources: Sources = {
 
   // Who is signed in. The appview answers `user: null` once the session has
   // ended (expired, signed out elsewhere, or its atproto session lapsed).
+  // When it can't be asked (offline, or its own trouble), the session still
+  // stands, as the appview last described it: a launch offline isn't a sign-out,
+  // so Home, the upload queue and the writes stay the signed-in person's.
   session: async (_args, store) => {
     const session = kept(store);
     if (!session) return SIGNED_OUT;
-    const me = await get<{ user: { did: string; handle: string; displayName?: string; avatar?: string } | null }>('/oauth/me', store);
+    let me: { user: { did: string; handle: string; displayName?: string; avatar?: string } | null };
+    try {
+      me = await get('/oauth/me', store);
+    } catch (e) {
+      if (e instanceof ApiError && e.status < 500 && e.status !== 408 && e.status !== 429) throw e;
+      return {
+        signedIn: true,
+        did: session.did,
+        handle: session.handle ? `@${session.handle}` : '',
+        name: session.name || session.handle || session.did,
+        avatar: session.avatar ?? '',
+        error: '',
+      };
+    }
     if (!me.user) {
       store.forget(SESSION);
       return { ...SIGNED_OUT, error: 'Your session ended. Sign in again.' };
     }
-    return {
-      signedIn: true,
-      did: me.user.did,
-      handle: `@${me.user.handle}`,
-      name: me.user.displayName || me.user.handle,
-      avatar: me.user.avatar ?? '',
-      error: '',
-    };
+    const name = me.user.displayName || me.user.handle;
+    const avatar = me.user.avatar ?? '';
+    if (session.handle !== me.user.handle || session.name !== name || session.avatar !== avatar) {
+      store.set(SESSION, JSON.stringify({ ...session, handle: me.user.handle, name, avatar }));
+    }
+    return { signedIn: true, did: me.user.did, handle: `@${me.user.handle}`, name, avatar, error: '' };
   },
 
   // Sign in with an atproto handle: the system browser runs the appview's
@@ -797,20 +822,27 @@ const sources: Sources = {
       if (code === 'USER_CANCEL' || code === 'cancelled' || code === 'AbortError') return { ok: false, error: '' };
       return { ok: false, error: 'Sign-in couldn’t start. Try again.' };
     }
-    const back = new URL(answered);
-    if (back.searchParams.get('state') !== state) return { ok: false, error: 'Sign-in was interrupted. Try again.' };
+    const back = urlOf(answered);
+    if (!back || back.searchParams.get('state') !== state) return { ok: false, error: 'Sign-in was interrupted. Try again.' };
     const failed = back.searchParams.get('error');
     if (failed) return { ok: false, error: failed === 'access_denied' ? '' : 'Your server didn’t sign you in. Try again.' };
     const code = back.searchParams.get('code');
     if (!code) return { ok: false, error: 'Sign-in was interrupted. Try again.' };
-    const response = await fetch(`${API}/oauth/app/token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, code_verifier: verifier }),
-      exactTimeout: 15000,
-    });
-    if (!response.ok) return { ok: false, error: 'Sign-in didn’t finish. Try again.' };
-    const { token, did } = (await response.json()) as Kept;
+    // A failure here is shown beside Sign In: the view reads a reply's error, not a thrown one.
+    let issued: Kept;
+    try {
+      const response = await fetch(`${API}/oauth/app/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, code_verifier: verifier }),
+        exactTimeout: 15000,
+      });
+      if (!response.ok) return { ok: false, error: 'Sign-in didn’t finish. Try again.' };
+      issued = (await response.json()) as Kept;
+    } catch {
+      return { ok: false, error: 'Can’t reach observ.ing. Check your connection and try again.' };
+    }
+    const { token, did } = issued;
     store.set(SESSION, JSON.stringify({ token, did }));
     pages.clear();
     return { ok: true, error: '' };
@@ -933,11 +965,15 @@ const sources: Sources = {
   // photos, time and place with: another organism in the same photos. `order`
   // is the photos in order as the edit form names them (`kept:<index>` for the
   // duplicated one's, which the appview points at rather than copying, else a
-  // new photo's path); without a duplicate, it's just the new photos.
+  // new photo's path); without a duplicate, it's just the new photos. `draftRkey`
+  // is the record key an earlier failed save of this form used (else ""): sent
+  // again, so an attempt that did reach the appview isn't created twice. A
+  // failure answers with the key it used, for the form to send next time.
   createObservation: async (
-    [paths, scientificName, rank, kingdom, eventDate, endDate, zone, latitude, longitude, uncertainty, quantity, quantityType, links, notes, license, crosspost, duplicateOf, order], store, storage,
+    [paths, scientificName, rank, kingdom, eventDate, endDate, zone, latitude, longitude, uncertainty, quantity, quantityType, links, notes, license, crosspost, duplicateOf, order, draftRkey], store, storage,
   ) => {
-    const fail = (error: string) => ({ ok: false, error, did: '', rkey: '' });
+    const rkey = draftRkey || newTid();
+    const fail = (error: string) => ({ ok: false, error, did: '', rkey });
     if (!kept(store)) return fail('Sign in first.');
     let request: CreateOccurrenceRequest;
     try {
@@ -971,6 +1007,7 @@ const sources: Sources = {
         ...(notes.trim() ? { occurrenceRemarks: notes.trim() } : {}),
         ...(crosspost ? { crosspostToInaturalist: true } : {}),
         ...duplicate,
+        rkey,
       };
     } catch (e) {
       return fail((e as Error).message || 'A photo couldn’t be prepared. Try another.');
@@ -1221,14 +1258,15 @@ const sources: Sources = {
     } catch {
       return { ok: false, error: 'Linking couldn’t start. Try again.' };
     }
-    const state = new URL(url).searchParams.get('state') ?? '';
+    const state = urlOf(url)?.searchParams.get('state') ?? '';
     let answered: string;
     try {
       answered = await openAuthSession(url, { callback, state });
     } catch {
       return { ok: false, error: '' };
     }
-    const back = new URL(answered);
+    const back = urlOf(answered);
+    if (!back) return { ok: false, error: 'Linking was interrupted. Try again.' };
     if (back.searchParams.get('error')) {
       return { ok: false, error: back.searchParams.get('error') === 'access_denied' ? '' : 'iNaturalist didn’t link your account. Try again.' };
     }

@@ -6,6 +6,7 @@
 //   app:/data/queue/<id>-<n>.jpg their photos
 import type { Storage } from './app.contract.d.ts';
 import type { CreateOccurrenceRequest } from './bindings/CreateOccurrenceRequest.ts';
+import { newTid } from './shared/tid.ts';
 
 // Needs app.ts's grants 'fs.read app:/data' and 'fs.write app:/data'.
 const FILE = 'app:/data/queue.json';
@@ -83,7 +84,10 @@ export function enqueue(
         await storage.fs.atomicWriteFile(path, bytes);
         photos.push(path);
       }
-      items.push({ id, title: d.title, thumb: d.thumb, status: 'waiting', error: '', attempts: 0, body: d.body, photos });
+      // Its record key, kept with it from the start, so a send that reached the
+      // appview but never heard back (the app closed mid-send, say) can't create it twice.
+      const body = { ...d.body, rkey: d.body.rkey || newTid() };
+      items.push({ id, title: d.title, thumb: d.thumb, status: 'waiting', error: '', attempts: 0, body, photos });
     }
     await writeQueue(storage, items);
     return drafts.length;
@@ -98,6 +102,10 @@ async function forget(storage: Storage, item: Queued) {
  * Send what's waiting, oldest first. Stops at the first sign of being offline
  * (or a lapsed session) and leaves the rest waiting; a refusal marks that item
  * failed and goes on to the next.
+ *
+ * Each one sent leaves the queue file before the next is tried, and before its
+ * photos are deleted: an app closed mid-batch neither sends it again on the
+ * next launch nor finds it with its photos gone.
  */
 export function sendWaiting(
   storage: Storage,
@@ -105,46 +113,55 @@ export function sendWaiting(
   toBase64: (bytes: Uint8Array) => string,
 ): Promise<Sent> {
   return inTurn(async () => {
-    const items = await readQueue(storage);
+    const read = await readQueue(storage);
+    // An item queued before items were given record keys gets one now, saved
+    // before anything is sent, as `enqueue` does.
+    let items = read.map((i) => (i.body.rkey ? i : { ...i, body: { ...i.body, rkey: newTid() } }));
+    if (items.some((item, n) => item !== read[n])) await writeQueue(storage, items);
     const result: Sent = { sent: 0, failed: 0, waiting: 0, offline: false, error: '', created: [] };
-    const kept: Queued[] = [];
-    let stopped = false;
-    for (const item of items) {
-      if (stopped || item.status !== 'waiting') {
-        kept.push(item);
+    const put = (next: Queued) => {
+      items = items.map((i) => (i.id === next.id ? next : i));
+    };
+    for (const item of items.filter((i) => i.status === 'waiting')) {
+      // Its photos are on this device or nowhere: one that can't be read is
+      // this item's trouble, not the connection's, so it mustn't hold up the rest.
+      let images: { data: string; mimeType: string }[];
+      try {
+        images = [];
+        for (const p of item.photos) images.push({ data: toBase64(new Uint8Array(await storage.fs.readFile(p))), mimeType: 'image/jpeg' });
+      } catch {
+        put({ ...item, status: 'failed', error: 'Its photos are no longer on this device.', attempts: item.attempts + 1 });
         continue;
       }
       let response: Response;
       try {
-        const images = [];
-        for (const p of item.photos) images.push({ data: toBase64(new Uint8Array(await storage.fs.readFile(p))), mimeType: 'image/jpeg' });
         response = await post({ ...item.body, images });
       } catch {
-        kept.push({ ...item, attempts: item.attempts + 1 });
+        put({ ...item, attempts: item.attempts + 1 });
         result.offline = true;
-        stopped = true;
-        continue;
+        break;
       }
       if (response.ok) {
+        items = items.filter((i) => i.id !== item.id);
+        await writeQueue(storage, items);
         await forget(storage, item);
         result.sent += 1;
         const made = await response.json().then((b: { uri?: string }) => b.uri ?? '', () => '');
         if (made) result.created.push({ uri: made, scientificName: item.body.scientificName });
       } else if (response.status === 401) {
-        kept.push(item);
         result.error = 'Your session ended. Sign in again to upload.';
-        stopped = true;
+        break;
       } else if (response.status >= 500 || response.status === 408 || response.status === 429) {
         // The appview's trouble, not the observation's: try again later.
-        kept.push({ ...item, attempts: item.attempts + 1 });
+        put({ ...item, attempts: item.attempts + 1 });
       } else {
         const message = await response.json().then((b: { error?: string }) => b.error ?? '', () => '');
-        kept.push({ ...item, status: 'failed', error: message || `Refused (${response.status}).`, attempts: item.attempts + 1 });
+        put({ ...item, status: 'failed', error: message || `Refused (${response.status}).`, attempts: item.attempts + 1 });
       }
     }
-    await writeQueue(storage, kept);
-    result.waiting = kept.filter((i) => i.status === 'waiting').length;
-    result.failed = kept.filter((i) => i.status === 'failed').length;
+    await writeQueue(storage, items);
+    result.waiting = items.filter((i) => i.status === 'waiting').length;
+    result.failed = items.filter((i) => i.status === 'failed').length;
     return result;
   });
 }
