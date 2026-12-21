@@ -1,7 +1,7 @@
 //! HTTP server for species identification service
 
 use crate::model::BioclipModel;
-use crate::types::{HealthResponse, Identification, IdentifyRequest, IdentifyResponse};
+use crate::types::{CropBox, HealthResponse, Identification, IdentifyRequest, IdentifyResponse};
 use axum::{
     extract::{DefaultBodyLimit, State},
     http::StatusCode,
@@ -74,16 +74,8 @@ async fn identify(State(state): State<SharedState>, Json(body): Json<IdentifyReq
             }
         };
 
-    if let Some(crop) = &body.crop {
-        if let Err(message) = crop.validate() {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(ErrorResponse {
-                    error: format!("Invalid crop: {}", message),
-                }),
-            )
-                .into_response();
-        }
+    if let Some(response) = invalid_crop_response(body.crop.as_ref()) {
+        return response;
     }
 
     // Run inference (blocking CPU work — spawn on blocking thread pool)
@@ -149,6 +141,20 @@ async fn identify(State(state): State<SharedState>, Json(body): Json<IdentifyReq
 /// missing. A single coordinate is unusable for a geo-prior — we log the
 /// half-specified case so it's visible in production, but treat it as
 /// "no location" rather than erroring the request.
+/// A 400 response when `crop` is present but invalid.
+fn invalid_crop_response(crop: Option<&CropBox>) -> Option<Response> {
+    let message = crop?.validate().err()?;
+    Some(
+        (
+            StatusCode::BAD_REQUEST,
+            Json(ErrorResponse {
+                error: format!("Invalid crop: {}", message),
+            }),
+        )
+            .into_response(),
+    )
+}
+
 fn parse_lat_lon(body: &IdentifyRequest) -> Option<(f64, f64)> {
     match (body.latitude, body.longitude) {
         (Some(lat), Some(lon)) => Some((lat, lon)),
@@ -188,6 +194,33 @@ mod tests {
             limit: 5,
             crop: None,
         }
+    }
+
+    fn crop(x: f64, y: f64, width: f64, height: f64) -> CropBox {
+        CropBox {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[tokio::test]
+    async fn invalid_crop_is_a_400_with_a_json_error() {
+        let response = invalid_crop_response(Some(&crop(0.6, 0.0, 0.5, 0.5))).unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let error = json["error"].as_str().unwrap();
+        assert!(error.starts_with("Invalid crop: "), "{error}");
+    }
+
+    #[test]
+    fn valid_or_missing_crop_passes() {
+        assert!(invalid_crop_response(None).is_none());
+        assert!(invalid_crop_response(Some(&crop(0.25, 0.25, 0.5, 0.5))).is_none());
     }
 
     #[test]

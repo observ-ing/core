@@ -166,14 +166,8 @@ pub async fn identify(
     Json(body): Json<IdentifyRequest>,
 ) -> impl IntoResponse {
     let crop = body.crop.map(CropBox::from);
-    if let Some(Err(message)) = crop.map(|c| c.validate()) {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(ErrorResponse {
-                error: format!("Invalid crop: {message}"),
-            }),
-        )
-            .into_response();
+    if let Some(response) = invalid_crop_response(crop.as_ref()) {
+        return response;
     }
     let Some(client) = select_client(&state, body.live) else {
         return not_configured();
@@ -398,9 +392,52 @@ async fn match_name(taxonomy: &TaxonomyClient, name: &str, kingdom: Option<&str>
     }
 }
 
+/// A 400 response when `crop` is present but invalid. Checked before a
+/// client is chosen, so a bad crop is reported even with no service
+/// configured, and never reaches species-id to come back as a 502.
+fn invalid_crop_response(crop: Option<&CropBox>) -> Option<axum::response::Response> {
+    let message = crop?.validate().err()?;
+    Some(
+        (
+            StatusCode::BAD_REQUEST,
+            Json(ErrorResponse {
+                error: format!("Invalid crop: {message}"),
+            }),
+        )
+            .into_response(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn crop(x: f64, y: f64, width: f64, height: f64) -> CropBox {
+        CropBox {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[tokio::test]
+    async fn invalid_crop_is_a_400_with_a_json_error() {
+        let response = invalid_crop_response(Some(&crop(0.0, 0.0, 0.0, 0.5))).unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let error = json["error"].as_str().unwrap();
+        assert!(error.starts_with("Invalid crop: "), "{error}");
+    }
+
+    #[test]
+    fn valid_or_missing_crop_passes() {
+        assert!(invalid_crop_response(None).is_none());
+        assert!(invalid_crop_response(Some(&crop(0.0, 0.0, 1.0, 1.0))).is_none());
+    }
 
     #[test]
     fn enriched_fallback_keeps_the_model_fields_and_adds_the_gbif_ones() {
