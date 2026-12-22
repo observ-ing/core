@@ -769,14 +769,21 @@ const sources: Sources = {
   // When it can't be asked (offline, or its own trouble), the session still
   // stands, as the appview last described it: a launch offline isn't a sign-out,
   // so Home, the upload queue and the writes stay the signed-in person's.
-  session: async (_args, store) => {
+  session: async (args, store, storage, native) => {
     const session = kept(store);
     if (!session) return SIGNED_OUT;
-    let me: { user: { did: string; handle: string; displayName?: string; avatar?: string } | null };
+    let me: { user: { did: string; handle: string; displayName?: string; avatar?: string } | null } | null = null;
+    let failure: unknown;
     try {
       me = await get('/oauth/me', store);
     } catch (e) {
-      if (e instanceof ApiError && e.status < 500 && e.status !== 408 && e.status !== 429) throw e;
+      failure = e;
+    }
+    // Signed out, or in as someone else, while that was asked: the answer is
+    // about a session no longer kept, so it changes nothing. Ask about this one.
+    if (kept(store)?.token !== session.token) return sources.session(args, store, storage, native);
+    if (!me) {
+      if (failure instanceof ApiError && failure.status < 500 && failure.status !== 408 && failure.status !== 429) throw failure;
       return {
         signedIn: true,
         did: session.did,

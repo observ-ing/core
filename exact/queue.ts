@@ -123,14 +123,16 @@ export function sendWaiting(
       items = items.map((i) => (i.id === next.id ? next : i));
     };
     for (const item of items.filter((i) => i.status === 'waiting')) {
-      // Its photos are on this device or nowhere: one that can't be read is
-      // this item's trouble, not the connection's, so it mustn't hold up the rest.
+      // Its photos are on this device or nowhere: one that's gone fails the item.
+      // One that can't be read just now (locked, an I/O error) leaves it waiting
+      // for a later run. Neither is the connection's trouble, so the rest still go.
       let images: { data: string; mimeType: string }[];
       try {
         images = [];
         for (const p of item.photos) images.push({ data: toBase64(new Uint8Array(await storage.fs.readFile(p))), mimeType: 'image/jpeg' });
-      } catch {
-        put({ ...item, status: 'failed', error: 'Its photos are no longer on this device.', attempts: item.attempts + 1 });
+      } catch (e) {
+        const gone = (e as { code?: string }).code === 'ENOENT';
+        put({ ...item, ...(gone ? { status: 'failed', error: 'Its photos are no longer on this device.' } : {}), attempts: item.attempts + 1 });
         continue;
       }
       let response: Response;

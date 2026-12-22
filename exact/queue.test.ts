@@ -67,6 +67,30 @@ describe('sendWaiting', () => {
     expect(left.map((q) => [q.title, q.status, q.error])).toEqual([['A', 'failed', 'Its photos are no longer on this device.']]);
   });
 
+  test('an item whose photos can’t be read just now waits, the rest still go, and a later run sends it', async () => {
+    const { storage } = memoryStorage();
+    await enqueue(storage, [draft('A'), draft('B')]);
+    const [a] = await readQueue(storage);
+    const { readFile } = storage.fs;
+    const posted: string[] = [];
+    const post = async (body: { scientificName?: string | null }) => {
+      posted.push(String(body.scientificName));
+      return created(`at://did:plc:me/occ/${body.scientificName}`);
+    };
+    for (const code of ['EACCES', 'EBUSY', 'failed']) {
+      storage.fs.readFile = (async (path: string) => {
+        if (a!.photos.includes(path)) throw Object.assign(new Error(`${path}: ${code}`), { code });
+        return readFile(path);
+      }) as typeof readFile;
+      expect(await sendWaiting(storage, post, toBase64)).toMatchObject({ failed: 0, waiting: 1, offline: false });
+      expect((await readQueue(storage)).map((q) => [q.title, q.status, q.error])).toEqual([['A', 'waiting', '']]);
+    }
+    expect(posted).toEqual(['B']);
+    storage.fs.readFile = readFile;
+    expect(await sendWaiting(storage, post, toBase64)).toMatchObject({ sent: 1, failed: 0, waiting: 0 });
+    expect(posted).toEqual(['B', 'A']);
+  });
+
   test('a lapsed session stops the run and keeps what is waiting', async () => {
     const { storage } = memoryStorage();
     await enqueue(storage, [draft('A'), draft('B')]);
