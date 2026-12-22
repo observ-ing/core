@@ -3,7 +3,7 @@ import type { TaxonDetail } from "../../services/types";
 import { ConservationStatus } from "../common/ConservationStatus";
 import { ExternalLinkChip } from "../common/ExternalLinkChip";
 import { ImageWithSkeleton } from "../common/ImageWithSkeleton";
-import { taxonNamePartFontStyle } from "../common/TaxonLink";
+import { TaxonNameText } from "../common/TaxonNameText";
 import { useOrderedTaxonNames } from "../../lib/taxonNames";
 import { TAXON_HERO_IMAGE_RADIUS, TAXON_HERO_IMAGE_SIZE } from "./taxonLayout";
 
@@ -51,33 +51,31 @@ export function TaxonHeroCard({ taxon, heroUrl }: TaxonHeroCardProps) {
         />
       )}
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography
+        <TaxonNameText
+          name={primary}
+          rank={taxon.rank}
           variant="h5"
           sx={{
-            fontStyle: taxonNamePartFontStyle(primary, taxon.rank),
             color: "primary.main",
             fontSize: "1.875rem",
             lineHeight: 1.1,
             letterSpacing: "-0.01em",
           }}
-        >
-          {primary.text}
-        </Typography>
+        />
 
         {secondary && (
-          <Typography
+          <TaxonNameText
+            name={secondary}
+            rank={taxon.rank}
             variant="h6"
             component="p"
             sx={{
               color: "text.secondary",
-              fontStyle: taxonNamePartFontStyle(secondary, taxon.rank),
               mt: 0.75,
               fontSize: "1.2rem",
               fontWeight: 500,
             }}
-          >
-            {secondary.text}
-          </Typography>
+          />
         )}
 
         {/* Conservation status + stats */}
