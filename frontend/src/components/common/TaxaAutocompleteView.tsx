@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { Autocomplete, Box, Stack, Typography } from "@mui/material";
+import { Autocomplete, Box, Stack } from "@mui/material";
 import type { TaxaResult } from "../../services/types";
 import { ConservationStatus } from "./ConservationStatus";
 import { renderAutocompleteInput } from "./autocompleteInput";
-import { taxonNamePartFontStyle } from "./TaxonLink";
+import { TaxonNameText } from "./TaxonNameText";
 import { orderTaxonNames, useTaxonNameOrder } from "../../lib/taxonNames";
 import { buildTaxonUrl } from "../../lib/taxonSlug";
 import { ExternalLinkIconButton } from "./ExternalLinkIconButton";
@@ -130,29 +130,19 @@ export function TaxaAutocompleteView({
                     flexWrap: "wrap",
                   }}
                 >
-                  <Typography
-                    sx={{
-                      fontWeight: 600,
-                      fontStyle: taxonNamePartFontStyle(primary, option.rank),
-                    }}
-                  >
-                    {primary.text}
-                  </Typography>
+                  <TaxonNameText name={primary} rank={option.rank} sx={{ fontWeight: 600 }} />
                   {option.conservationStatus && (
                     <ConservationStatus status={option.conservationStatus} size="small" />
                   )}
                 </Stack>
                 {secondary && (
-                  <Typography
+                  <TaxonNameText
+                    name={secondary}
+                    rank={option.rank}
                     variant="caption"
                     component="div"
-                    sx={{
-                      color: "text.disabled",
-                      fontStyle: taxonNamePartFontStyle(secondary, option.rank),
-                    }}
-                  >
-                    {secondary.text}
-                  </Typography>
+                    sx={{ color: "text.disabled" }}
+                  />
                 )}
                 <MatchedSynonym
                   taxon={option}

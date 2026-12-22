@@ -9,7 +9,7 @@ import { sectionIconSx } from "../common/Section";
 import { CountChip } from "../common/CountChip";
 import { KingdomSelect } from "../common/KingdomSelect";
 import { TaxonThumbnail } from "../common/TaxonThumbnail";
-import { taxonNamePartFontStyle } from "../common/TaxonLink";
+import { TaxonNameText } from "../common/TaxonNameText";
 import { orderTaxonNames, useTaxonNameOrder } from "../../lib/taxonNames";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
@@ -126,25 +126,19 @@ export function ExploreFilterPanel() {
             >
               <TaxonThumbnail src={option.photoUrl} size={32} />
               <Box>
-                <Typography
+                <TaxonNameText
+                  name={names.primary}
+                  rank={option.rank}
                   variant="body2"
-                  sx={{
-                    fontWeight: 500,
-                    fontStyle: taxonNamePartFontStyle(names.primary, option.rank),
-                  }}
-                >
-                  {names.primary.text}
-                </Typography>
+                  sx={{ fontWeight: 500 }}
+                />
                 {names.secondary && (
-                  <Typography
+                  <TaxonNameText
+                    name={names.secondary}
+                    rank={option.rank}
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
-                      fontStyle: taxonNamePartFontStyle(names.secondary, option.rank),
-                    }}
-                  >
-                    {names.secondary.text}
-                  </Typography>
+                    sx={{ color: "text.secondary" }}
+                  />
                 )}
               </Box>
             </Box>
