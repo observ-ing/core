@@ -349,6 +349,8 @@ pub struct UpsertOccurrenceParams {
     /// ("individuals", "percent-cover", ...).
     pub organism_quantity_type: Option<String>,
     pub associated_media: OccurrenceMedia,
+    /// AT URIs of the media records the record references, resolved or not.
+    pub media_uris: Vec<String>,
     /// The record's `externalRecords` array serialized verbatim (see
     /// [`ExternalRecordEntry`]). None when the record carries no entries.
     pub external_records: Option<serde_json::Value>,

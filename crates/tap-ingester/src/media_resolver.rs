@@ -57,7 +57,7 @@ impl MediaResolver {
             .fetch_record_by_aturi(&r.uri)
             .await
             .ok()?;
-        media_record_to_blob_entry(&record, &r.uri)
+        media_record_to_blob_entry(&record.value, &r.uri)
     }
 }
 

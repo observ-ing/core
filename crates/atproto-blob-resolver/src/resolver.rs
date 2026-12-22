@@ -17,6 +17,15 @@ pub const MAX_BLOB_BYTES: usize = 50 * 1024 * 1024;
 /// Multihash code for sha2-256, the only hash atproto blob CIDs use.
 const SHA2_256: u64 = 0x12;
 
+/// A record as `com.atproto.repo.getRecord` returned it.
+#[derive(Debug, Clone)]
+pub struct FetchedRecord {
+    /// CID of the version `value` is. The API lets a PDS leave it out.
+    pub cid: Option<String>,
+    /// The lexicon record body.
+    pub value: serde_json::Value,
+}
+
 /// Resolves AT Protocol DIDs to PDS endpoints and fetches blobs
 pub struct BlobResolver {
     client: Client,
@@ -136,19 +145,15 @@ impl BlobResolver {
         Ok((data, content_type))
     }
 
-    /// Fetch a record from a PDS via `com.atproto.repo.getRecord`, returning
-    /// the record's `value` (the lexicon record body).
-    ///
-    /// `getRecord` wraps the record as `{ uri, cid, value }`; this returns the
-    /// unwrapped `value`. Use [`BlobResolver::resolve_pds_url`] to obtain
-    /// `pds_url` from a DID first.
+    /// Fetch a record from a PDS via `com.atproto.repo.getRecord`. Use
+    /// [`BlobResolver::resolve_pds_url`] to obtain `pds_url` from a DID first.
     pub async fn fetch_record(
         &self,
         pds_url: &str,
         did: &str,
         collection: &str,
         rkey: &str,
-    ) -> Result<serde_json::Value> {
+    ) -> Result<FetchedRecord> {
         let url = format!(
             "{}/xrpc/com.atproto.repo.getRecord?repo={}&collection={}&rkey={}",
             pds_url.trim_end_matches('/'),
@@ -169,21 +174,30 @@ impl BlobResolver {
             )));
         }
 
-        let body: serde_json::Value = response.json().await?;
-        body.get("value").cloned().ok_or_else(|| {
-            BlobResolverError::RecordFetch("getRecord response missing `value` field".to_string())
-        })
+        let mut body: serde_json::Value = response.json().await?;
+        let value = body
+            .get_mut("value")
+            .map(serde_json::Value::take)
+            .ok_or_else(|| {
+                BlobResolverError::RecordFetch(
+                    "getRecord response missing `value` field".to_string(),
+                )
+            })?;
+        let cid = body
+            .get("cid")
+            .and_then(|cid| cid.as_str())
+            .map(str::to_string);
+        Ok(FetchedRecord { cid, value })
     }
 
     /// Fetch a record straight from its `at://…` URI: parse the URI, resolve
-    /// the author's PDS, and [`fetch_record`](Self::fetch_record) the
-    /// referenced record's `value`.
+    /// the author's PDS, and [`fetch_record`](Self::fetch_record) it.
     ///
     /// Consolidates the parse-URI → resolve-DID → `getRecord` dance that every
     /// caller (the ingester's media resolver, backfill jobs) would otherwise
     /// repeat. URI/DID parse failures surface as
     /// [`BlobResolverError::RecordFetch`] / [`BlobResolverError::DidResolution`].
-    pub async fn fetch_record_by_aturi(&self, at_uri: &str) -> Result<serde_json::Value> {
+    pub async fn fetch_record_by_aturi(&self, at_uri: &str) -> Result<FetchedRecord> {
         let parsed = AtUri::from_str(at_uri)
             .map_err(|_| BlobResolverError::RecordFetch(format!("unparseable AT-URI: {at_uri}")))?;
         let (Some(collection), Some(rkey)) = (parsed.collection(), parsed.rkey()) else {

@@ -36,6 +36,7 @@ fn occurrence() -> UpsertOccurrenceParams {
         organism_quantity: None,
         organism_quantity_type: None,
         associated_media: OccurrenceMedia::None,
+        media_uris: Vec::new(),
         external_records: None,
         occurrence_remarks_uri: None,
         event_remarks_uri: None,

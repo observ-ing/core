@@ -16,6 +16,9 @@
 //! `observing_bootstrap::job` harness supplies the CLI flags, pool setup, and
 //! the bounded-concurrency drive loop.
 //!
+//! The upsert also records the version in `occurrence_versions`, so a run with
+//! `--all` fills in the photos its migration left unknown.
+//!
 //! Safe to re-run: each pass writes what the live record says (a field the
 //! author has since removed becomes NULL, as it should). This task doesn't
 //! resolve media refs, so `associated_media` is kept for records that have
@@ -141,9 +144,11 @@ async fn backfill_one(
     };
 
     let parsed = match processing::occurrence_from_json(
-        &record,
+        &record.value,
         row.uri.clone(),
-        row.cid.clone(),
+        // The author may have edited the record since it was indexed, and
+        // `occurrence_versions` keeps what each CID held.
+        record.cid.unwrap_or_else(|| row.cid.clone()),
         row.did.clone(),
         row.created_at,
     ) {
