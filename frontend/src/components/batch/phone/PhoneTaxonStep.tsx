@@ -23,7 +23,7 @@ import { KingdomSelect } from "../../common/KingdomSelect";
 import { MatchedSynonym } from "../../common/MatchedSynonym";
 import { RankSelect } from "../../common/RankSelect";
 import { SearchAdornment, searchFieldSx } from "../../common/SearchField";
-import { taxonNamePartFontStyle } from "../../common/TaxonLink";
+import { TaxonNameText } from "../../common/TaxonNameText";
 import { orderTaxonNames, useTaxonNameOrder } from "../../../lib/taxonNames";
 import { TaxonThumbnail } from "../../common/TaxonThumbnail";
 import {
@@ -154,26 +154,20 @@ export function PhoneTaxonStep({ observations, onChoose, onBack }: PhoneTaxonSte
                     >
                       <TaxonThumbnail src={taxon.photoUrl} size={44} emptyBgcolor="action.hover" />
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography
+                        <TaxonNameText
+                          name={names.primary}
+                          rank={taxon.rank}
                           noWrap
-                          sx={{
-                            fontWeight: 600,
-                            fontStyle: taxonNamePartFontStyle(names.primary, taxon.rank),
-                          }}
-                        >
-                          {names.primary.text}
-                        </Typography>
+                          sx={{ fontWeight: 600 }}
+                        />
                         {names.secondary && (
-                          <Typography
+                          <TaxonNameText
+                            name={names.secondary}
+                            rank={taxon.rank}
                             variant="body2"
                             noWrap
-                            sx={{
-                              color: "text.secondary",
-                              fontStyle: taxonNamePartFontStyle(names.secondary, taxon.rank),
-                            }}
-                          >
-                            {names.secondary.text}
-                          </Typography>
+                            sx={{ color: "text.secondary" }}
+                          />
                         )}
                         {/* As in TaxaAutocompleteView: say why a search for a synonym found this. */}
                         <MatchedSynonym

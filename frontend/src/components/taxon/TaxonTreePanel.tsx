@@ -4,7 +4,7 @@ import { SimpleTreeView } from "@mui/x-tree-view/SimpleTreeView";
 import { TreeItem } from "@mui/x-tree-view/TreeItem";
 import type { TaxonTreeItem } from "./TaxonExplorer";
 import { TaxonSearchBox } from "./TaxonSearchBox";
-import { taxonNamePartFontStyle } from "../common/TaxonLink";
+import { TaxonNameText } from "../common/TaxonNameText";
 import { orderTaxonNames, useTaxonNameOrder } from "../../lib/taxonNames";
 import { GradientSwatch } from "../common/GradientSwatch";
 import { cardRadius, coverImageSx, finePrintFontSize } from "../common/layoutSx";
@@ -78,32 +78,28 @@ function renderTreeItems(
               {thumb && <Box component="img" src={thumb} alt="" loading="lazy" sx={coverImageSx} />}
             </GradientSwatch>
             <Box sx={{ display: "flex", flexDirection: "column", minWidth: 0, flexGrow: 1 }}>
-              <Typography
+              <TaxonNameText
+                name={names.primary}
+                rank={item.rank}
                 variant="body2"
                 component="span"
                 noWrap
                 title={names.primary.text}
-                sx={{
-                  fontStyle: taxonNamePartFontStyle(names.primary, item.rank),
-                  fontWeight: item.id === selectedId ? 700 : 400,
-                }}
-              >
-                {names.primary.text}
-              </Typography>
+                sx={{ fontWeight: item.id === selectedId ? 700 : 400 }}
+              />
               {names.secondary && (
-                <Typography
+                <TaxonNameText
+                  name={names.secondary}
+                  rank={item.rank}
                   variant="caption"
                   component="span"
                   noWrap
                   title={names.secondary.text}
                   sx={{
                     color: "text.secondary",
-                    fontStyle: taxonNamePartFontStyle(names.secondary, item.rank),
                     lineHeight: 1.2,
                   }}
-                >
-                  {names.secondary.text}
-                </Typography>
+                />
               )}
             </Box>
             {/* Rank yields to the name: with a large flex-shrink it collapses
