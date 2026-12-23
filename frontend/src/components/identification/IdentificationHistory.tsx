@@ -1,7 +1,9 @@
-import { Box, Stack, Chip, Tooltip } from "@mui/material";
+import { Box, Button, Stack, Chip, Tooltip } from "@mui/material";
+import CheckIcon from "@mui/icons-material/Check";
 import HistoryIcon from "@mui/icons-material/History";
 import type { EvidenceField } from "../../bindings/EvidenceField";
 import type { Identification } from "../../services/types";
+import { useFormSubmit } from "../../hooks/useFormSubmit";
 import { TaxonLink } from "../common/TaxonLink";
 import { Section, SectionHeader, sectionIconSx } from "../common/Section";
 import { RecordListItem } from "../common/RecordListItem";
@@ -21,6 +23,25 @@ function changedAfterId(fields: EvidenceField[]): string {
   return `${list.charAt(0).toUpperCase()}${list.slice(1)} changed after this ID`;
 }
 
+/** Reposts the user's own identification against the observation as it is now. */
+function StillAgreeButton({ onReconfirm }: { onReconfirm: () => Promise<unknown> }) {
+  const { isSubmitting, handleSubmit } = useFormSubmit(onReconfirm, {
+    successMessage: "Your identification has been reconfirmed!",
+  });
+  return (
+    <Button
+      variant="outlined"
+      size="small"
+      startIcon={<CheckIcon />}
+      onClick={handleSubmit}
+      disabled={isSubmitting}
+      sx={{ mt: 1 }}
+    >
+      Still agree
+    </Button>
+  );
+}
+
 export interface IdentificationHistoryProps {
   identifications: Identification[];
   /** Fallback kingdom to use if identification doesn't have kingdom data */
@@ -33,6 +54,8 @@ export interface IdentificationHistoryProps {
   currentUserDid?: string | undefined;
   /** Called when an identification is deleted */
   onDeleteIdentification?: ((uri: string) => Promise<void>) | undefined;
+  /** Called when the user still agrees with their own identification after the observation was edited */
+  onReconfirmIdentification?: ((identification: Identification) => Promise<unknown>) | undefined;
 }
 
 export function IdentificationHistory({
@@ -42,6 +65,7 @@ export function IdentificationHistory({
   footer,
   currentUserDid,
   onDeleteIdentification,
+  onReconfirmIdentification,
 }: IdentificationHistoryProps) {
   // Sort oldest first
   const sortedIds = [...identifications].sort(
@@ -92,6 +116,8 @@ export function IdentificationHistory({
           {sortedIds.map((id) => {
             const isSuperseded = supersededUris.has(id.uri);
             const changedSinceId = id.changedSinceId ?? [];
+            const isOutdated = !isSuperseded && changedSinceId.length > 0;
+            const isOwn = !!currentUserDid && id.did === currentUserDid;
             return (
               <RecordListItem
                 key={id.uri}
@@ -101,7 +127,7 @@ export function IdentificationHistory({
                 atUri={id.uri}
                 borderColor={isSuperseded ? "text.disabled" : "primary.main"}
                 opacity={isSuperseded ? 0.5 : 1}
-                {...(currentUserDid && id.did === currentUserDid && onDeleteIdentification
+                {...(isOwn && onDeleteIdentification
                   ? { onDelete: () => onDeleteIdentification(id.uri) }
                   : {})}
                 badges={
@@ -110,7 +136,7 @@ export function IdentificationHistory({
                       <Chip label="Observer's ID" size="small" color="info" variant="outlined" />
                     )}
                     {isSuperseded && <Chip label="Superseded" size="small" variant="outlined" />}
-                    {!isSuperseded && changedSinceId.length > 0 && (
+                    {isOutdated && (
                       <Tooltip
                         title={changedAfterId(changedSinceId)}
                         describeChild
@@ -129,14 +155,19 @@ export function IdentificationHistory({
                   </>
                 }
                 belowName={
-                  <Box sx={{ mt: 0.5, textDecoration: isSuperseded ? "line-through" : "none" }}>
-                    <TaxonLink
-                      name={id.scientific_name}
-                      kingdom={id.kingdom || kingdom}
-                      rank={id.taxon_rank}
-                      taxonId={id.taxon_id}
-                    />
-                  </Box>
+                  <>
+                    <Box sx={{ mt: 0.5, textDecoration: isSuperseded ? "line-through" : "none" }}>
+                      <TaxonLink
+                        name={id.scientific_name}
+                        kingdom={id.kingdom || kingdom}
+                        rank={id.taxon_rank}
+                        taxonId={id.taxon_id}
+                      />
+                    </Box>
+                    {isOutdated && isOwn && onReconfirmIdentification && (
+                      <StillAgreeButton onReconfirm={() => onReconfirmIdentification(id)} />
+                    )}
+                  </>
                 }
               />
             );

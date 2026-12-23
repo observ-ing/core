@@ -88,6 +88,16 @@ export const ObservationEditedSince: Story = {
   },
 };
 
+/** Your own ID gets a button to reconfirm it. */
+export const StillAgree: Story = {
+  args: {
+    identifications: [{ ...BOB_ID, changedSinceId: ["photos"] }],
+    observerDid: ALICE_PROFILE.did,
+    currentUserDid: BOB_PROFILE.did,
+    onReconfirmIdentification: async () => undefined,
+  },
+};
+
 export const WithFooter: Story = {
   args: {
     identifications: [OAK_IDENTIFICATION],

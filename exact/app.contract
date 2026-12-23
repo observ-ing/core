@@ -94,6 +94,9 @@ shape IdRow
   observer: bool
   // Its author has a newer one.
   superseded: bool
+  taxonId: string
+  // What was edited on the observation since, as a sentence ("" for nothing, or superseded).
+  changed: string
 
 shape CommentRow
   uri: string
@@ -616,6 +619,7 @@ component App
   mutation identified as shape Reply refreshes detail, feed, home then afterIdentify
   mutation unidentified as shape Reply refreshes detail, feed, home then afterWithdraw
   mutation agreed as shape Reply refreshes detail, feed, home then afterAgree
+  mutation reconfirmed as shape Reply refreshes detail then afterReconfirm
   mutation removed as shape Reply refreshes feed, home, person, taxonPage then afterRemove
   mutation marked as shape Reply refreshes notes, unread
   mutation licensed as shape Reply refreshes prefs
@@ -678,6 +682,7 @@ component App
   derive identifyOk = match identified { case some(r) => r.ok, case none => false }
   derive withdrawError = match unidentified { case some(r) => r.error, case none => "" }
   derive agreeError = match agreed { case some(r) => r.error, case none => "" }
+  derive reconfirmError = match reconfirmed { case some(r) => r.error, case none => "" }
   derive removeError = match removed { case some(r) => r.error, case none => "" }
   derive removeOk = match removed { case some(r) => r.ok, case none => false }
   derive licenseError = match licensed { case some(r) => r.error, case none => "" }
@@ -892,6 +897,21 @@ component App
       nav = select(nav, "account")
     else if not pending(agreed)
       send agreed = addIdentification(detail.uri, detail.cid, detail.obs.scientificName, detail.obs.rank, detail.obs.kingdom)
+  // Your own identification again, now that the observation it was based on was edited.
+  action stillAgree
+    match detail.identifications.filter(i => i.mine and i.changed != "").at(-1)
+      case some(i)
+        if not pending(reconfirmed)
+          send reconfirmed = reconfirmIdentification(detail.uri, detail.cid, i.uri, i.scientificName, i.rank, i.kingdom, i.taxonId)
+      case none
+        toast = toast
+  action afterReconfirm
+    match reconfirmed
+      case some(r)
+        if r.ok
+          toast = "Your identification is reconfirmed."
+      case none
+        toast = toast
   action withdraw
     if myIdentification != ""
       send unidentified = removeIdentification(myIdentification)
@@ -1412,7 +1432,7 @@ component App
                       text titleOf(detail.obs, sciFirst) role="heading" aria-level=2 testId="detail-title"
                     ObservationDetail(d=detail, now=now, offset=offset, scrollId=`detail-${e.id}`, openExternal=openExternal,
                       signedIn=account.signedIn, toggleLike=toggleLike, likeBusy=pending(liked), likeError=likeError,
-                      openIdentify=openIdentify, canAgree=canAgree, agree=agree, agreeBusy=pending(agreed), agreeError=agreeError, withdrawError=withdrawError, removeError=removeError, edit=openEdit, duplicate=openDuplicate,
+                      openIdentify=openIdentify, canAgree=canAgree, agree=agree, agreeBusy=pending(agreed), agreeError=agreeError, stillAgree=stillAgree, reconfirmBusy=pending(reconfirmed), reconfirmError=reconfirmError, withdrawError=withdrawError, removeError=removeError, edit=openEdit, duplicate=openDuplicate,
                       commentDraft=commentDraft, editComment=editComment, postComment=postComment, commentBusy=pending(commented), commentError=commentError,
                       inatLinked=inat.linked, crosspost=crosspostShown, postToInat=postToInat, crosspostBusy=pending(crossposted), crosspostError=crosspostError)
                   else if detail.missing and not pending(detail) and detail.did == e.params.did and detail.rkey == e.params.rkey
@@ -2542,6 +2562,9 @@ component ObservationDetail
     agree: action
     agreeBusy: bool
     agreeError: string
+    stillAgree: action
+    reconfirmBusy: bool
+    reconfirmError: string
     withdrawError: string
     removeError: string
     edit: action
@@ -2625,6 +2648,12 @@ component ObservationDetail
                 else
                   row padding="10px 0" testId=`ident-${n}`
                     IdText(i=i, n=n, now=now, offset=offset)
+                if i.mine and i.changed != ""
+                  row padding-bottom=8
+                    button press=stillAgree disabled=reconfirmBusy testId="still-agree"
+                      text (reconfirmBusy ? "Reconfirming…" : "Still Agree")
+                  if reconfirmError != ""
+                    text reconfirmError color="-exact-system-red" testId="reconfirm-error" overflow-wrap="break-word"
               if d.identifications.length == 0
                 text "No identifications yet." color="-exact-secondary-label" padding="6px 0" overflow-wrap="break-word"
               row gap=8 flex-wrap="wrap" padding-top=4
@@ -2735,7 +2764,12 @@ component IdText
           text "Observer’s ID" font="-exact-footnote" color="-exact-system-blue" testId=`ident-${n}-observer`
         if i.superseded
           text "Superseded" font="-exact-footnote" color="-exact-secondary-label" testId=`ident-${n}-superseded`
+        if i.changed != ""
+          text "Observation edited since" font="-exact-footnote" color="-exact-label" testId=`ident-${n}-edited`
       text `${i.who} · ${capitalized(i.rank)}${i.rank != "" ? " · " : ""}${formatDay(i.at, now, offset, "day")}` font="-exact-footnote" color="-exact-secondary-label"
+      // Said outright: a phone has no hover for a tooltip.
+      if i.changed != ""
+        text i.changed font="-exact-footnote" color="-exact-secondary-label" testId=`ident-${n}-changed` overflow-wrap="break-word"
 
 // A taxon: its picture, names, place in the tree, what it includes, its observations and pictures.
 component TaxonDetail

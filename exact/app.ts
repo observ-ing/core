@@ -1,6 +1,7 @@
 import type { Answer, Result, Sources, Storage, Store } from './app.contract.d.ts';
 // The appview's own response types, generated from its Rust structs by ts-rs.
 import type { Occurrence } from './bindings/Occurrence.ts';
+import type { EvidenceField } from './bindings/EvidenceField.ts';
 import type { Identification } from './bindings/Identification.ts';
 import type { Comment } from './bindings/Comment.ts';
 import type { Profile } from './bindings/Profile.ts';
@@ -325,6 +326,14 @@ function parts(uri: string) {
   return { did, rkey };
 }
 
+// Asks again every half second until it's so, for 10 seconds at most.
+async function soon(isSo: () => Promise<boolean>) {
+  for (let i = 0; i < 20; i++) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 500));
+    if (await isSo()) return;
+  }
+}
+
 // The appview indexes a new observation from the firehose, and the name it was
 // submitted with as an identification record of its own, written after it: the
 // observation can be there a while before the name is, and reads as
@@ -338,11 +347,11 @@ async function untilIndexed(created: { uri: string; scientificName?: string | nu
     return !scientificName || d.identifications.some((i) => i.did === did && i.scientific_name === scientificName);
   };
   let left = created;
-  for (let i = 0; i < 20 && left.length > 0; i++) {
-    if (i > 0) await new Promise((r) => setTimeout(r, 500));
+  await soon(async () => {
     const done = await Promise.all(left.map(has));
     left = left.filter((_, n) => !done[n]);
-  }
+    return left.length === 0;
+  });
 }
 
 // A taxon's route is /taxon/:kingdom/:name; the appview's id is "Kingdom/Name", or "Kingdom" for a kingdom.
@@ -415,6 +424,17 @@ function externalRecord(uri: string): { uri: string; service?: string } {
   const service = host.includes('inaturalist') ? 'inaturalist' : host.includes('bugguide.net') ? 'bugguide' : undefined;
   return service ? { uri, service } : { uri };
 }
+// What the observer changed on the observation after an identification, as a
+// sentence: "Date and location changed after this ID" ("" when nothing did).
+const EVIDENCE: Record<EvidenceField, string> = { eventDate: 'date', location: 'location', organismQuantity: 'quantity', photos: 'photos' };
+function changedAfterId(fields: EvidenceField[]): string {
+  const words = fields.map((f) => EVIDENCE[f]);
+  const last = words.pop();
+  if (!last) return '';
+  const list = words.length > 1 ? `${words.join(', ')}, and ${last}` : [...words, last].join(' and ');
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)} changed after this ID`;
+}
+
 // Identifications oldest first, as observ.ing lists them: each person's latest
 // stands and their earlier ones are superseded; the observer's first is marked.
 function identificationRows(ids: Identification[], observerDid: string, me: string | undefined) {
@@ -432,6 +452,8 @@ function identificationRows(ids: Identification[], observerDid: string, me: stri
     mine: i.identifier.did === me,
     observer: i.uri === observers,
     superseded: latest.get(i.did) !== i.uri,
+    taxonId: i.taxon_id ?? '',
+    changed: latest.get(i.did) === i.uri ? changedAfterId(i.changedSinceId ?? []) : '',
   }));
 }
 const quantityLabel = (o: Occurrence) =>
@@ -887,6 +909,25 @@ const sources: Sources = {
       ...(rank ? { taxonRank: rank } : {}),
       ...(kingdom ? { kingdom } : {}),
     }),
+  // The same identification again, against the observation as it is now: it
+  // supersedes the old one. Waits for the appview to index it, so what
+  // refreshes next doesn't still show the old one as outdated.
+  reconfirmIdentification: async ([uri, cid, old, scientificName, rank, kingdom, taxonId], store) => {
+    const reply = await send('POST', '/api/identifications', store, {
+      occurrenceUri: uri,
+      occurrenceCid: cid,
+      scientificName,
+      ...(rank ? { taxonRank: rank } : {}),
+      ...(kingdom ? { kingdom } : {}),
+      ...(taxonId ? { taxonId } : {}),
+    });
+    if (!reply.ok) return reply;
+    await soon(async () => {
+      const d = await get<OccurrenceDetailResponse>(`/api/occurrences/${encodeURIComponent(uri)}`, store).catch(() => null);
+      return !!d && identificationRows(d.identifications, '', kept(store)?.did).some((i) => i.mine && !i.superseded && i.uri !== old);
+    });
+    return reply;
+  },
   removeIdentification: ([uri], store) => send('DELETE', `/api/identifications/${encodeURIComponent(uri)}`, store),
   removeObservation: ([uri], store) => send('DELETE', `/api/occurrences/${encodeURIComponent(uri)}`, store),
 

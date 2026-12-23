@@ -66,6 +66,10 @@ type Detail = { occurrence: { uri: string; observer: unknown; likeCount?: number
 const likes = new Set<string>();
 const deleted = new Set<string>();
 const overlays = new Map<string, { identifications: { uri: string }[]; comments: unknown[] }>();
+// The date and place each of the fake person's identifications was based on, to
+// say what was edited since, as the appview does from the version it pins.
+const basedOn = new Map<string, Record<string, string>>();
+const evidence = (o: { eventDate?: unknown; location?: unknown }) => ({ eventDate: JSON.stringify(o.eventDate), location: JSON.stringify(o.location) });
 const added = (uri: string) => overlays.get(uri) ?? overlays.set(uri, { identifications: [], comments: [] }).get(uri)!;
 // The fake person owns this recorded observation, so deleting it can be tested.
 const OWN = '3mzvx3lfxlr22';
@@ -73,7 +77,9 @@ function overlay(d: Detail, viewer: boolean): Detail {
   const o = d.occurrence;
   const extra = overlays.get(o.uri) ?? { identifications: [], comments: [] };
   const liked = viewer && likes.has(o.uri);
-  const identifications = [...d.identifications, ...extra.identifications];
+  const now = Object.entries(evidence(o));
+  const identifications = [...d.identifications, ...extra.identifications.map((i) => ({
+    ...i, changedSinceId: now.filter(([field, value]) => basedOn.get(i.uri)?.[field] !== value).map(([field]) => field) }))];
   return {
     occurrence: { ...o, ...(o.uri.endsWith(`/${OWN}`) ? { observer: PERSON } : {}), viewerHasLiked: liked,
       likeCount: (o.likeCount ?? 0) + (liked ? 1 : 0), identificationCount: identifications.length },
@@ -216,11 +222,14 @@ const fixtures: Record<string, (req: Request & { params: Record<string, string> 
   },
   '/api/identifications': async (req) => {
     if (!signedIn(req)) return unauthorized();
-    const r = (await req.json()) as { occurrenceUri: string; occurrenceCid: string; scientificName: string; taxonRank?: string; kingdom?: string };
+    const r = (await req.json()) as { occurrenceUri: string; occurrenceCid: string; scientificName: string; taxonRank?: string; kingdom?: string; taxonId?: string };
     const uri = `at://${PERSON.did}/bio.lexicons.temp.v0-1.identification/${random()}`;
     added(r.occurrenceUri).identifications.push({ identifier: PERSON, uri, cid: 'bafyfixture', did: PERSON.did, subject_uri: r.occurrenceUri,
       subject_cid: r.occurrenceCid, scientific_name: r.scientificName, taxon_rank: r.taxonRank, kingdom: r.kingdom,
-      date_identified: new Date().toISOString() });
+      taxon_id: r.taxonId, date_identified: new Date().toISOString() });
+    const recorded = RECORDED[`/api/occurrences/${r.occurrenceUri}`] as Detail | undefined;
+    const edit = edits.get(r.occurrenceUri);
+    if (recorded) basedOn.set(uri, evidence((edit ? edited(recorded, edit) : recorded).occurrence));
     return Response.json({ success: true, uri, cid: 'bafyfixture' }, { headers: CORS });
   },
   '/api/identifications/*': (req) => {
