@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Provider } from "react-redux";
 import { renderHook, act } from "@testing-library/react";
 import { makeStore } from "../store";
+import { checkAuth } from "../store/authSlice";
 import { useAuthCheck } from "./useAuthCheck";
 
 const USER = { did: "did:plc:tester", handle: "tester.example" };
@@ -41,7 +42,7 @@ describe("useAuthCheck", () => {
     fetchMock.mockImplementationOnce(failure).mockImplementationOnce(signedIn);
     const { store } = setup();
     await advance(0);
-    expect(store.getState().auth).toEqual({ user: null, isLoading: false });
+    expect(store.getState().auth).toMatchObject({ user: null, isLoading: false });
     await advance(5_000);
     expect(store.getState().auth.user).toEqual(USER);
     await advance(600_000);
@@ -64,6 +65,37 @@ describe("useAuthCheck", () => {
     window.dispatchEvent(new Event("online"));
     await advance(600_000);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a later check made elsewhere, so an expired session ends", async () => {
+    fetchMock
+      .mockImplementationOnce(signedIn)
+      .mockImplementationOnce(offline)
+      .mockImplementationOnce(signedOut);
+    const { store } = setup();
+    await advance(0);
+    await act(() => store.dispatch(checkAuth()));
+    expect(store.getState().auth.user).toEqual(USER);
+    await advance(5_000);
+    expect(store.getState().auth.user).toBeNull();
+    await advance(600_000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("waits longer after each failure, up to a minute", async () => {
+    fetchMock.mockImplementation(offline);
+    setup();
+    await advance(0);
+    let calls = 1;
+    for (const wait of [5_000, 10_000, 20_000, 40_000, 60_000, 60_000]) {
+      // oxlint-disable-next-line no-await-in-loop -- each wait follows the last
+      await advance(wait - 1);
+      expect(fetchMock).toHaveBeenCalledTimes(calls);
+      // oxlint-disable-next-line no-await-in-loop
+      await advance(1);
+      calls += 1;
+      expect(fetchMock).toHaveBeenCalledTimes(calls);
+    }
   });
 
   it("stops when unmounted", async () => {

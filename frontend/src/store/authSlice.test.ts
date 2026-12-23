@@ -64,7 +64,7 @@ describe("authSlice", () => {
       expect(store.getState().auth.isLoading).toBe(false);
       await recheck;
 
-      expect(store.getState().auth).toEqual({ user: mockUser, isLoading: false });
+      expect(store.getState().auth).toMatchObject({ user: mockUser, isLoading: false });
     });
 
     it("has no user and isLoading false when the first check is rejected", async () => {
