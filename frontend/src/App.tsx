@@ -4,7 +4,7 @@ import { Provider } from "react-redux";
 import { ThemeProvider, CssBaseline, Box, Alert } from "@mui/material";
 import { getTheme } from "./theme";
 import { store, useAppDispatch, useAppSelector } from "./store";
-import { checkAuth } from "./store/authSlice";
+import { useAuthCheck } from "./hooks/useAuthCheck";
 import { updateSystemTheme } from "./store/uiSlice";
 import { resumePendingSubmissions } from "./store/pendingSlice";
 import { useUnreadCount } from "./lib/query/hooks";
@@ -90,8 +90,9 @@ function AppContent() {
   const handleDrawerOpen = () => setMobileOpen(true);
   const handleDrawerClose = () => setMobileOpen(false);
 
+  useAuthCheck();
+
   useEffect(() => {
-    dispatch(checkAuth());
     // Re-arm submissions that were still pending on the last page unload.
     dispatch(resumePendingSubmissions());
   }, [dispatch]);

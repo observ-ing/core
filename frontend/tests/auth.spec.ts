@@ -84,6 +84,25 @@ test.describe("Authentication - Logged In", () => {
     });
   });
 
+  test("an outage during page load signs in by itself once it passes", async ({
+    authenticatedPage: page,
+  }) => {
+    let down = true;
+    await page.unroute("**/oauth/me");
+    await page.route("**/oauth/me", (route) =>
+      down
+        ? route.abort("internetdisconnected")
+        : route.fulfill({ json: { user: MOCK_TEST_USER } }),
+    );
+
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Log in" }).first()).toBeVisible();
+
+    down = false;
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
+  });
+
   test("logged in user sees Profile in top bar menu", async ({ authenticatedPage: page }) => {
     await page.goto("/");
     // Open profile dropdown in TopBar

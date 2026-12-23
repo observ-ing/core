@@ -35,15 +35,15 @@ const authSlice = createSlice({
   reducers: {},
   extraReducers: (builder) => {
     builder
-      .addCase(checkAuth.pending, (state) => {
-        state.isLoading = true;
-      })
+      // No pending case: `isLoading` starts true for the first check, and later
+      // ones run in the background without hiding what's on screen.
       .addCase(checkAuth.fulfilled, (state, action) => {
         state.user = action.payload;
         state.isLoading = false;
       })
+      // The server couldn't be asked, so whoever was signed in still is.
+      // `useAuthCheck` asks again.
       .addCase(checkAuth.rejected, (state) => {
-        state.user = null;
         state.isLoading = false;
       })
       .addCase(logout.fulfilled, (state) => {

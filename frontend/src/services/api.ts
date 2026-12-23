@@ -72,20 +72,17 @@ async function deleteResource<T>(url: string, errorMessage: string): Promise<T> 
   return response.json();
 }
 
+/**
+ * Who is signed in: `null` when the server says nobody is. Throws when it can't
+ * be asked (offline, or a server error), which says nothing about the session.
+ */
 export async function checkAuth(): Promise<User | null> {
-  try {
-    const response = await fetch(`${API_BASE}/oauth/me`, {
-      credentials: "include",
-    });
-    if (response.ok) {
-      const data: AuthResponse = await response.json();
-      return data.user ?? null;
-    }
-    return null;
-  } catch {
-    // Network failure during auth check — treat as logged out
-    return null;
-  }
+  const response = await fetch(`${API_BASE}/oauth/me`, {
+    credentials: "include",
+  });
+  if (!response.ok) throw new Error(`Session check failed (${response.status})`);
+  const data: AuthResponse = await response.json();
+  return data.user ?? null;
 }
 
 export async function logout(): Promise<void> {
