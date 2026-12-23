@@ -255,8 +255,8 @@ jobs:
         working-directory: exact
       - id: setup
         run: .github/scripts/retry.sh exact/deploy/setup-exact.sh
-      # The upload queue's unit tests (an in-memory app:/ filesystem).
-      - run: bun test queue.test.ts
+      # Unit tests: the upload queue (an in-memory app:/ filesystem) and the session.
+      - run: bun test queue.test.ts session.test.ts
         working-directory: exact
       # app.ts's local-time Date follows the machine's zone, which a test's
       # `time-zone` line doesn't set: the tests expect UTC (exact/README.md).
