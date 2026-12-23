@@ -10,11 +10,14 @@ import { clearPendingTombstones } from "../lib/query/occurrenceCache";
 interface AuthState {
   user: User | null;
   isLoading: boolean;
+  /** Checks in a row that couldn't reach the server; `useAuthCheck` retries while there are any. */
+  failedChecks: number;
 }
 
 const initialState: AuthState = {
   user: null,
   isLoading: true,
+  failedChecks: 0,
 };
 
 export const checkAuth = createAsyncThunk("auth/checkAuth", async () => {
@@ -35,16 +38,18 @@ const authSlice = createSlice({
   reducers: {},
   extraReducers: (builder) => {
     builder
-      .addCase(checkAuth.pending, (state) => {
-        state.isLoading = true;
-      })
+      // No pending case: `isLoading` starts true for the first check, and later
+      // ones run in the background without hiding what's on screen.
       .addCase(checkAuth.fulfilled, (state, action) => {
         state.user = action.payload;
         state.isLoading = false;
+        state.failedChecks = 0;
       })
+      // The server couldn't be asked, so whoever was signed in still is.
+      // `useAuthCheck` asks again.
       .addCase(checkAuth.rejected, (state) => {
-        state.user = null;
         state.isLoading = false;
+        state.failedChecks += 1;
       })
       .addCase(logout.fulfilled, (state) => {
         state.user = null;

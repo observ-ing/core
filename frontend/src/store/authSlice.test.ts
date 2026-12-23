@@ -25,7 +25,7 @@ describe("authSlice", () => {
   });
 
   describe("checkAuth thunk", () => {
-    it("sets isLoading to true when pending", () => {
+    it("keeps isLoading true while the first check is pending", () => {
       const store = makeStore();
 
       // Dispatch but don't await - we want to check pending state
@@ -53,7 +53,21 @@ describe("authSlice", () => {
       expect(state.isLoading).toBe(false);
     });
 
-    it("sets user to null and isLoading false when rejected", async () => {
+    it("keeps the signed-in user when a later check can't reach the server", async () => {
+      const mockUser = { did: "did:plc:test123", handle: "alice.bsky.social" };
+      vi.mocked(api.checkAuth).mockResolvedValueOnce(mockUser);
+      vi.mocked(api.checkAuth).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+      const store = makeStore();
+      await store.dispatch(checkAuth());
+      const recheck = store.dispatch(checkAuth());
+      expect(store.getState().auth.isLoading).toBe(false);
+      await recheck;
+
+      expect(store.getState().auth).toMatchObject({ user: mockUser, isLoading: false });
+    });
+
+    it("has no user and isLoading false when the first check is rejected", async () => {
       vi.mocked(api.checkAuth).mockRejectedValue(new Error("Not authenticated"));
 
       const store = makeStore();

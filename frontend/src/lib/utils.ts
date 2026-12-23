@@ -191,7 +191,9 @@ export function fileToBase64(file: Blob): Promise<string> {
       }
       resolve(base64);
     };
-    reader.onerror = reject;
+    // `onerror` gets an event, not an Error, so its message would be lost.
+    reader.onerror = () =>
+      reject(new Error("Couldn't read the photo. Try again.", { cause: reader.error }));
     reader.readAsDataURL(file);
   });
 }

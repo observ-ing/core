@@ -10,6 +10,7 @@ import {
   buildOccurrenceAtUri,
   getDisplayName,
   getErrorMessage,
+  fileToBase64,
   plural,
 } from "./utils";
 
@@ -253,5 +254,23 @@ describe("plural", () => {
     expect(plural(1, "photo")).toBe("1 photo");
     expect(plural(0, "photo")).toBe("0 photos");
     expect(plural(12, "observation")).toBe("12 observations");
+  });
+});
+
+describe("fileToBase64", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("returns the base64 payload", async () => {
+    expect(await fileToBase64(new Blob(["hi"], { type: "image/jpeg" }))).toBe("aGk=");
+  });
+
+  it("rejects with a readable error when the file can't be read", async () => {
+    vi.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(function (this: FileReader) {
+      this.onerror?.(new ProgressEvent<FileReader>("error"));
+    });
+    const error = await fileToBase64(new Blob(["hi"])).catch((e: unknown) => e);
+    expect(getErrorMessage(error)).toBe("Couldn't read the photo. Try again.");
   });
 });
