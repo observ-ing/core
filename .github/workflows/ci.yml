@@ -387,7 +387,37 @@ jobs:
           path: exact/target/android/app/outputs/apk/release/app-release.apk
           retention-days: 14
 
+  # Decides whether exact-ios and exact-macos run: always on main, on a PR only
+  # if it changes what they build from, never in the merge queue. Runs on every
+  # event because a skipped job would skip exact-publish, two `needs` away.
+  exact-mac-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # a PR's merge commit and its parents
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          run=false
+          case "$EVENT" in
+            push) run=true ;;
+            pull_request)
+              # HEAD is the PR merged into its base, so HEAD^1 is the base.
+              changed=$(git diff --name-only --no-renames HEAD^1 HEAD -- \
+                exact .github/workflows/ci.yml .github/scripts/retry.sh)
+              echo "Changed inputs: ${changed:-none}"
+              if [ -n "$changed" ]; then run=true; fi
+              ;;
+          esac
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+
   exact-ios:
+    needs: [exact-mac-changes]
+    if: needs.exact-mac-changes.outputs.run == 'true'
     # Exact's Swift host needs Xcode 27.1+; GitHub has it only on this
     # public-preview image so far.
     runs-on: xcode-27
@@ -421,6 +451,8 @@ jobs:
           retention-days: 14
 
   exact-macos:
+    needs: [exact-mac-changes]
+    if: needs.exact-mac-changes.outputs.run == 'true'
     # Same Xcode 27.1+ requirement as exact-ios.
     runs-on: xcode-27
     steps:
