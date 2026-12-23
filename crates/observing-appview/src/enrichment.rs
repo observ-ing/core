@@ -3,11 +3,13 @@ use std::sync::Arc;
 
 use atproto_identity::{IdentityResolver, Profile};
 use observing_db::identifications::CommunityId;
+use observing_db::occurrence_versions::{self, EvidenceField};
 use observing_db::quality::QualityIssue;
 use observing_db::taxon_uri::{self, TaxonRef};
 use observing_db::types::{CommentRow, IdentificationRow, InteractionRow, OccurrenceRow};
 use serde::Serialize;
 use sqlx::PgPool;
+use tracing::warn;
 use ts_rs::TS;
 use utoipa::ToSchema;
 
@@ -189,6 +191,12 @@ pub struct EnrichedIdentification {
     #[serde(flatten)]
     pub row: IdentificationRow,
     pub identifier: ProfileSummary,
+    /// What the observer has changed on the occurrence since the version this
+    /// identification was based on. Empty when nothing it relies on changed;
+    /// absent when that isn't known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub changed_since_id: Option<Vec<EvidenceField>>,
 }
 
 /// Enriched comment with profile info
@@ -575,17 +583,27 @@ async fn enrich_rows<R, E>(
         .collect()
 }
 
-/// Enrich identifications with profile info
+/// Enrich identifications with profile info and what has changed on their
+/// occurrences since
 pub async fn enrich_identifications(
+    pool: &PgPool,
     resolver: &IdentityResolver,
     rows: &[IdentificationRow],
 ) -> Vec<EnrichedIdentification> {
+    let uris: Vec<String> = rows.iter().map(|r| r.uri.clone()).collect();
+    let changes = occurrence_versions::changes_since_identifications(pool, &uris)
+        .await
+        .unwrap_or_else(|e| {
+            warn!(error = %e, "Failed to load changes since identifications");
+            HashMap::new()
+        });
     enrich_rows(
         resolver,
         rows,
         |r| &r.did,
         |row, profile| EnrichedIdentification {
             identifier: profile,
+            changed_since_id: changes.get(&row.uri).cloned(),
             row: row.clone(),
         },
     )

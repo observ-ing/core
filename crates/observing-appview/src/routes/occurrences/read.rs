@@ -357,7 +357,9 @@ pub async fn get_occurrence(
         ),
         async {
             let rows = observing_db::identifications::get_for_occurrence(&state.pool, &uri).await?;
-            Ok::<_, AppError>(enrichment::enrich_identifications(&state.resolver, &rows).await)
+            Ok::<_, AppError>(
+                enrichment::enrich_identifications(&state.pool, &state.resolver, &rows).await,
+            )
         },
         async {
             let rows = observing_db::comments::get_for_occurrence(&state.pool, &uri).await?;

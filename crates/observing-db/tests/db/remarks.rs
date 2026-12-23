@@ -35,6 +35,7 @@ fn occurrence(
         organism_quantity: None,
         organism_quantity_type: None,
         associated_media: OccurrenceMedia::None,
+        media_uris: Vec::new(),
         external_records: None,
         occurrence_remarks_uri: occurrence_remarks.map(str::to_string),
         event_remarks_uri: event_remarks.map(str::to_string),

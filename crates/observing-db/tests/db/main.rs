@@ -11,6 +11,7 @@ mod identification_edits;
 mod likes_per_record;
 mod notification_dedupe;
 mod occurrence_edits;
+mod occurrence_versions;
 mod profile_feed;
 mod remarks;
 mod user_preferences;

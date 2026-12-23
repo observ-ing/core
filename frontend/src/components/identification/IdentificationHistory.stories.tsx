@@ -76,6 +76,18 @@ export const WithSupersededIds: Story = {
   },
 };
 
+/** The chip marks Bob's ID only: Alice's older ID is superseded, and nothing changed since her newer one. */
+export const ObservationEditedSince: Story = {
+  args: {
+    identifications: [
+      { ...SUPERSEDED_ALICE_ID, changedSinceId: ["photos"] },
+      { ...BOB_ID, changedSinceId: ["eventDate", "location"] },
+      { ...OAK_IDENTIFICATION, changedSinceId: [] },
+    ],
+    observerDid: ALICE_PROFILE.did,
+  },
+};
+
 export const WithFooter: Story = {
   args: {
     identifications: [OAK_IDENTIFICATION],

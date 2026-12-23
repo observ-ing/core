@@ -1,11 +1,25 @@
-import { Box, Stack, Chip } from "@mui/material";
+import { Box, Stack, Chip, Tooltip } from "@mui/material";
 import HistoryIcon from "@mui/icons-material/History";
+import type { EvidenceField } from "../../bindings/EvidenceField";
 import type { Identification } from "../../services/types";
 import { TaxonLink } from "../common/TaxonLink";
 import { Section, SectionHeader, sectionIconSx } from "../common/Section";
 import { RecordListItem } from "../common/RecordListItem";
 import { CountChip } from "../common/CountChip";
 import { EmptyState } from "../common/EmptyState";
+
+const EVIDENCE_LABELS: Record<EvidenceField, string> = {
+  eventDate: "date",
+  location: "location",
+  organismQuantity: "quantity",
+  photos: "photos",
+};
+
+/** What changed, as a sentence: "Date and location changed after this ID". */
+function changedAfterId(fields: EvidenceField[]): string {
+  const list = new Intl.ListFormat("en").format(fields.map((field) => EVIDENCE_LABELS[field]));
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)} changed after this ID`;
+}
 
 export interface IdentificationHistoryProps {
   identifications: Identification[];
@@ -77,6 +91,7 @@ export function IdentificationHistory({
         <Stack spacing={2}>
           {sortedIds.map((id) => {
             const isSuperseded = supersededUris.has(id.uri);
+            const changedSinceId = id.changedSinceId ?? [];
             return (
               <RecordListItem
                 key={id.uri}
@@ -95,6 +110,22 @@ export function IdentificationHistory({
                       <Chip label="Observer's ID" size="small" color="info" variant="outlined" />
                     )}
                     {isSuperseded && <Chip label="Superseded" size="small" variant="outlined" />}
+                    {!isSuperseded && changedSinceId.length > 0 && (
+                      <Tooltip
+                        title={changedAfterId(changedSinceId)}
+                        describeChild
+                        enterTouchDelay={0}
+                        leaveTouchDelay={4000}
+                      >
+                        <Chip
+                          label="Observation edited since"
+                          size="small"
+                          color="warning"
+                          variant="outlined"
+                          tabIndex={0}
+                        />
+                      </Tooltip>
+                    )}
                   </>
                 }
                 belowName={

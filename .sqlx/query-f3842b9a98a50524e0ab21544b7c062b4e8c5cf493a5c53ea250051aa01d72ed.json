@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            i.uri,\n            pinned.evidence AS \"pinned: Json<Evidence>\",\n            latest.evidence AS \"latest: Json<Evidence>\"\n        FROM identifications i\n        JOIN occurrences o ON o.uri = i.subject_uri\n        JOIN occurrence_versions pinned\n            ON pinned.uri = i.subject_uri AND pinned.cid = i.subject_cid\n        JOIN occurrence_versions latest\n            ON latest.uri = o.uri AND latest.cid = o.cid\n        WHERE i.uri = ANY($1)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "uri",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identifications",
+            "name": "uri"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pinned: Json<Evidence>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "occurrence_versions",
+            "name": "evidence"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "latest: Json<Evidence>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "occurrence_versions",
+            "name": "evidence"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f3842b9a98a50524e0ab21544b7c062b4e8c5cf493a5c53ea250051aa01d72ed"
+}

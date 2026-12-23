@@ -87,7 +87,7 @@ pub async fn get_profile_feed(
             &result.occurrences,
             viewer.as_deref(),
         ),
-        enrichment::enrich_identifications(&state.resolver, &result.identifications),
+        enrichment::enrich_identifications(&state.pool, &state.resolver, &result.identifications),
     );
 
     let next_cursor = occurrences

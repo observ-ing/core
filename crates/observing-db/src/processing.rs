@@ -341,6 +341,10 @@ pub fn occurrence_from_json(
                 .as_ref()
                 .map(|t| t.as_str().to_string()),
             associated_media,
+            media_uris: associated_media_refs
+                .iter()
+                .map(|r| r.uri.clone())
+                .collect(),
             external_records,
             // Forward references to remark records. Stored as-is: the remark
             // may not have been ingested yet (the appview writes it first, but

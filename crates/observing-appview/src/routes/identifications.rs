@@ -36,7 +36,8 @@ pub async fn get_for_occurrence(
     let rows =
         observing_db::identifications::get_for_occurrence(&state.pool, &occurrence_uri).await?;
 
-    let identifications = enrichment::enrich_identifications(&state.resolver, &rows).await;
+    let identifications =
+        enrichment::enrich_identifications(&state.pool, &state.resolver, &rows).await;
 
     let community_id =
         observing_db::identifications::get_community_id(&state.pool, &occurrence_uri).await?;
