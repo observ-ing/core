@@ -7,7 +7,6 @@ import {
   Button,
   ButtonBase,
   Checkbox,
-  CircularProgress,
   IconButton,
   Skeleton,
   Typography,
@@ -41,6 +40,7 @@ import {
 import { formatCoordinate } from "../../lib/utils";
 import { cardRadiusUnits, monoStack } from "../../theme";
 import { setPhotoDragImage } from "./photoDragImage";
+import { PhotoBusyOverlay } from "./PhotoBusyOverlay";
 import { StatusLine } from "./StatusLine";
 
 /** Attribute marking an element whose clicks must not clear the page's selection. */
@@ -299,21 +299,7 @@ export function BatchCard({
             {photos.length} photos
           </Typography>
         )}
-        {busy && (
-          <Box
-            sx={{
-              position: "absolute",
-              inset: 0,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              bgcolor: (theme) => theme.palette.overlay["chip"],
-              pointerEvents: "none",
-            }}
-          >
-            <CircularProgress size={32} sx={{ color: "common.white" }} />
-          </Box>
-        )}
+        {busy && <PhotoBusyOverlay />}
         {dropState !== "none" && (
           <Box
             sx={{

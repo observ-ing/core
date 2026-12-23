@@ -8,7 +8,6 @@ import {
   ButtonBase,
   Checkbox,
   Chip,
-  CircularProgress,
   IconButton,
   Skeleton,
   Toolbar,
@@ -51,6 +50,7 @@ import { plural } from "../../../lib/utils";
 import { SelectionBox, formatBatchDate } from "../BatchCard";
 import { BottomBar, StackedAction, StackedActions } from "./PhoneStep";
 import { ConvertingStatus } from "../ConvertingStatus";
+import { PhotoBusyOverlay } from "../PhotoBusyOverlay";
 import { StatusLine } from "../StatusLine";
 
 /** Touch-sized pill for the All / Incomplete filter chips. */
@@ -144,20 +144,7 @@ function PhoneCard({
               {photos.length}
             </Typography>
           )}
-          {reading && (
-            <Box
-              sx={{
-                position: "absolute",
-                inset: 0,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                bgcolor: (theme) => theme.palette.overlay["chip"],
-              }}
-            >
-              <CircularProgress size={28} sx={{ color: "common.white" }} />
-            </Box>
-          )}
+          {reading && <PhotoBusyOverlay size={28} />}
         </Box>
         <Box sx={{ px: 1.25, pt: 1, pb: 1.25, textAlign: "left", minWidth: 0 }}>
           {reading ? (
