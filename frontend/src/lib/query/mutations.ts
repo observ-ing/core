@@ -33,7 +33,11 @@ import {
   deleteIdentification,
   pollObservation,
 } from "../../services/api";
-import type { UpdatePreferencesRequest, UserPreferencesResponse } from "../../services/types";
+import type {
+  Identification,
+  UpdatePreferencesRequest,
+  UserPreferencesResponse,
+} from "../../services/types";
 
 // ── Likes ──────────────────────────────────────────────────────────────────
 export const LIKE_MUTATION_KEY = ["like"] as const;
@@ -193,6 +197,38 @@ export function useSubmitIdentification() {
     onSuccess: (_data, vars) => {
       void queryClient.invalidateQueries({ queryKey: qk.observation(vars.occurrenceUri) });
     },
+  });
+}
+
+/**
+ * Repost the user's own identification, same taxon, against the observation's
+ * current version. The new one supersedes the old. Waits for the ingester to
+ * index it before refetching, so the old one doesn't still look outdated.
+ */
+export function useReconfirmIdentification() {
+  return useMutation({
+    mutationFn: async ({
+      identification,
+      occurrenceCid,
+    }: {
+      identification: Identification;
+      occurrenceCid: string;
+    }) => {
+      const { subject_uri: occurrenceUri, scientific_name, kingdom } = identification;
+      const { uri } = await submitIdentification({
+        occurrenceUri,
+        occurrenceCid,
+        scientificName: scientific_name,
+        ...(identification.taxon_rank ? { taxonRank: identification.taxon_rank } : {}),
+        ...(kingdom ? { kingdom } : {}),
+        ...(identification.taxon_id ? { taxonId: identification.taxon_id } : {}),
+      });
+      await pollObservation(
+        occurrenceUri,
+        (r) => !!r?.identifications?.some((id) => id.uri === uri),
+      );
+    },
+    onSuccess: (_data, { identification }) => invalidateObservation(identification.subject_uri),
   });
 }
 

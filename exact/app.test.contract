@@ -601,6 +601,56 @@ test "your own observation can be edited"
   expect text "detail-quantity" == "2 (individuals)"
   expect tree has "external-BugGuide"
 
+test "an identification says what was edited since, and can be reconfirmed"
+  at "/account"
+  epoch "2026-11-09T23:00:00Z"
+  clock data
+  type "handle" "naturalist.test"
+  tap "sign-in"
+  authorize
+  clock data
+  tap "tab-explore"
+  clock data
+  tap "obs-3mzvx3lfxlr22"
+  clock data
+  clock settle
+  tap "suggest-id"
+  clock settle
+  type "identify-search" "gavia"
+  clock data
+  tap "identify-0"
+  clock data
+  clock settle
+  expect tree has "ident-0"
+  expect tree missing "ident-0-edited"
+  expect tree missing "still-agree"
+  // Editing only the notes leaves it standing.
+  tap "edit-observation"
+  clock settle
+  type "new-notes" "A loon, seen from the pier."
+  tap "edit-save"
+  clock data
+  clock settle
+  expect text "detail-remarks" == "A loon, seen from the pier."
+  expect tree missing "ident-0-edited"
+  tap "edit-observation"
+  clock settle
+  type "new-date" "2026-11-08"
+  tap "edit-save"
+  clock data
+  clock settle
+  expect text "ident-0-edited" == "Observation edited since"
+  expect text "ident-0-changed" == "Date changed after this ID"
+  tap "still-agree"
+  clock data
+  clock settle
+  expect text "toast" == "Your identification is reconfirmed."
+  expect text "ident-0-superseded" == "Superseded"
+  expect tree missing "ident-0-edited"
+  expect tree has "ident-1"
+  expect tree missing "ident-1-edited"
+  expect tree missing "still-agree"
+
 test "an edit's photos can be put in a new order"
   at "/account"
   epoch "2026-11-09T23:00:00Z"

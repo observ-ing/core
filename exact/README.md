@@ -11,7 +11,8 @@ against the same appview.
 - **Observation**: photos (full size in a sheet), names linking to the taxon,
   data quality, facts, a map (`@exact/maps`: MapKit on Apple, OpenStreetMap
   tiles on the web), identifications (oldest first, the observer's marked and
-  each person's earlier ones superseded), comments, remarks, links elsewhere.
+  each person's earlier ones superseded, and what was edited on the observation
+  since), comments, remarks, links elsewhere.
 - **Profile**: counts and the person's observations.
 - **Taxon**: picture, names, conservation status, classification, description,
   what it includes as a tree (each taxon opens to show its own), its
@@ -23,7 +24,8 @@ against the same appview.
   services are awake (`/status`, from the appview's `/api/status`), and links
   to the API reference, Storybook and the source.
 - **Signed in**: like and unlike, comment, suggest an identification from a
-  taxon search or agree with the one shown (and withdraw your own), delete
+  taxon search or agree with the one shown (and withdraw your own, or say you
+  still agree with it after the observation was edited), delete
   your own observation after a confirmation, notifications in a popover from
   the bell in Explore's and Home's bars (unread marks, mark all read), and the
   default license for new observations. Signed

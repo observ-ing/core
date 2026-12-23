@@ -26,7 +26,11 @@ import { DetailHeaderTitle } from "../common/DetailHeaderTitle";
 import { useToast } from "../../hooks/useToast";
 import { useInatCrosspost } from "../../hooks/useInatCrosspost";
 import { useObservation } from "../../lib/query/hooks";
-import { useLike, useDeleteIdentification } from "../../lib/query/mutations";
+import {
+  useLike,
+  useDeleteIdentification,
+  useReconfirmIdentification,
+} from "../../lib/query/mutations";
 import { openDeleteConfirm, openDuplicateModal, openEditModal } from "../../store/uiSlice";
 import { checkAuth } from "../../store/authSlice";
 import { LikeButton } from "../common/LikeButton";
@@ -99,6 +103,7 @@ export function ObservationDetail() {
   // Waits for the ingester to drop the identification, then refetches the
   // detail so the removed row disappears.
   const deleteId = useDeleteIdentification();
+  const reconfirmId = useReconfirmIdentification();
   const crosspost = useInatCrosspost(observation, user?.did);
 
   usePageTitle(
@@ -431,6 +436,9 @@ export function ObservationDetail() {
                   throw error;
                 }
               }}
+              onReconfirmIdentification={(identification) =>
+                reconfirmId.mutateAsync({ identification, occurrenceCid: observation.cid })
+              }
               observerDid={observation.observer.did}
               footer={
                 user ? (
