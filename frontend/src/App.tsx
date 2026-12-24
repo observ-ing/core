@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { createBrowserRouter, RouterProvider, Routes, Route, useLocation } from "react-router-dom";
 import { Provider } from "react-redux";
-import { ThemeProvider, CssBaseline, Box, Alert } from "@mui/material";
+import { ThemeProvider, CssBaseline, Box } from "@mui/material";
 import { getTheme } from "./theme";
 import { store, useAppDispatch, useAppSelector } from "./store";
 import { useAuthCheck } from "./hooks/useAuthCheck";
@@ -20,6 +20,7 @@ import { FAB } from "./components/common/FAB";
 import { ToastContainer } from "./components/common/Toast";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
 import { CenteredSpinner } from "./components/common/CenteredSpinner";
+import { AppBanner } from "./components/common/AppBanner";
 import { OfflineBanner } from "./components/common/OfflineBanner";
 import { UpdatePrompt } from "./components/common/UpdatePrompt";
 import { QueryProvider } from "./lib/query/QueryProvider";
@@ -116,23 +117,10 @@ function AppContent() {
       {!showLanding && (
         <>
           <TopBar onMobileMenuClick={handleDrawerOpen} unreadCount={unreadCount} />
-          <Alert
-            severity="warning"
-            sx={{
-              borderRadius: 0,
-              py: 0.5,
-              flexShrink: 0,
-              borderBottom: 1,
-              borderColor: "warning.main",
-              "& .MuiAlert-message": {
-                width: "100%",
-                textAlign: "center",
-              },
-            }}
-          >
+          <AppBanner severity="warning">
             <strong>Pre-release:</strong> This is an early alpha. The database may be wiped at any
             time without notice.
-          </Alert>
+          </AppBanner>
           <Sidebar
             mobileOpen={mobileOpen}
             onMobileClose={handleDrawerClose}

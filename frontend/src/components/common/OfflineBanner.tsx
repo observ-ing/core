@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert } from "@mui/material";
+import { AppBanner } from "./AppBanner";
 
 export function OfflineBanner() {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -18,21 +18,8 @@ export function OfflineBanner() {
   if (isOnline) return null;
 
   return (
-    <Alert
-      severity="info"
-      sx={{
-        borderRadius: 0,
-        py: 0.5,
-        flexShrink: 0,
-        borderBottom: 1,
-        borderColor: "info.main",
-        "& .MuiAlert-message": {
-          width: "100%",
-          textAlign: "center",
-        },
-      }}
-    >
+    <AppBanner severity="info">
       You're offline. Some content may be unavailable until you reconnect.
-    </Alert>
+    </AppBanner>
   );
 }
