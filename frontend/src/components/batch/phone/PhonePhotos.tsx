@@ -24,7 +24,7 @@ import { MAX_IMAGES } from "../../../lib/imageSelection";
 import { plural } from "../../../lib/utils";
 import { monoStack } from "../../../theme";
 import { InsertionBar } from "../../common/InsertionBar";
-import { SelectionBox } from "../BatchCard";
+import { SelectionBox } from "../SelectionCheckbox";
 import { setPhotoDragImage } from "../photoDragImage";
 import { PhoneStep, StackedAction, StackedActions } from "./PhoneStep";
 
@@ -389,7 +389,7 @@ export function PhonePhotos({
                   sx={[coverImageSx, { pointerEvents: "none" }]}
                 />
                 <Box sx={{ position: "absolute", top: 6, left: 6 }}>
-                  <SelectionBox checked={isChecked} size={28} />
+                  <SelectionBox checked={isChecked} touch />
                 </Box>
                 {/* In an even grid nothing else shows the order. */}
                 <Typography

@@ -2,18 +2,8 @@
 // thumbnails, and a summary of what has been filled in. Presentational; the
 // page owns selection and the drag-and-drop rules.
 import type { DragEvent, MouseEvent, ReactNode } from "react";
-import {
-  Box,
-  Button,
-  ButtonBase,
-  Checkbox,
-  IconButton,
-  Skeleton,
-  Typography,
-  useTheme,
-} from "@mui/material";
+import { Box, Button, ButtonBase, IconButton, Skeleton, Typography, useTheme } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import CheckIcon from "@mui/icons-material/Check";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import CloseIcon from "@mui/icons-material/Close";
 import ErrorIcon from "@mui/icons-material/Error";
@@ -41,6 +31,7 @@ import { formatCoordinate } from "../../lib/utils";
 import { cardRadiusUnits, monoStack } from "../../theme";
 import { setPhotoDragImage } from "./photoDragImage";
 import { PhotoBusyOverlay } from "./PhotoBusyOverlay";
+import { SelectionCheckbox } from "./SelectionCheckbox";
 import { StatusLine } from "./StatusLine";
 
 /** Attribute marking an element whose clicks must not clear the page's selection. */
@@ -94,34 +85,6 @@ function Line({ children }: { children: ReactNode }) {
     <Typography variant="body2" sx={{ color: "text.secondary" }}>
       {children}
     </Typography>
-  );
-}
-
-/**
- * The card's checkbox glyph. MUI's default is an outline, or a filled box with
- * the tick cut out of it, so over a photo the tick is whatever the photo is.
- * This one is opaque: a white rim sets it off from any background and the tick
- * is drawn in a color of its own.
- */
-export function SelectionBox({ checked, size = 24 }: { checked: boolean; size?: number }) {
-  return (
-    <Box
-      sx={{
-        width: size,
-        height: size,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: 0.75,
-        border: 2,
-        borderColor: "common.white",
-        bgcolor: (theme) => (checked ? theme.palette.primary.main : theme.palette.overlay["chip"]),
-        color: "primary.contrastText",
-        boxShadow: (theme) => theme.palette.cardShadow["selectBox"],
-      }}
-    >
-      {checked && <CheckIcon sx={rowIconSx} />}
-    </Box>
   );
 }
 
@@ -259,14 +222,7 @@ export function BatchCard({
           </Box>
         )}
         {!locked && (
-          <Checkbox
-            checked={selected}
-            onChange={() => onSelect(true)}
-            slotProps={{ input: { "aria-label": "Select observation" } }}
-            icon={<SelectionBox checked={false} size={touch ? 28 : 24} />}
-            checkedIcon={<SelectionBox checked size={touch ? 28 : 24} />}
-            sx={{ position: "absolute", top: 0, left: 0 }}
-          />
+          <SelectionCheckbox checked={selected} touch={touch} onChange={() => onSelect(true)} />
         )}
         {!locked && (
           <IconButton
