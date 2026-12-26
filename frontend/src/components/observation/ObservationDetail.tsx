@@ -37,7 +37,8 @@ import { LikeButton } from "../common/LikeButton";
 import { IdentificationPanel } from "../identification/IdentificationPanel";
 import { IdentificationHistory } from "../identification/IdentificationHistory";
 import { CommentSection } from "../comment/CommentSection";
-import { TaxonLink, shouldItalicizeTaxonName, taxonNamePartFontStyle } from "../common/TaxonLink";
+import { TaxonLink, shouldItalicizeTaxonName } from "../common/TaxonLink";
+import { TaxonNameText } from "../common/TaxonNameText";
 import { ObservationDetailSkeleton } from "./ObservationDetailSkeleton";
 import {
   OBSERVATION_CONTENT_SX,
@@ -211,15 +212,12 @@ export function ObservationDetail() {
             </Typography>
           )}
           {names?.secondary && (
-            <Typography
+            <TaxonNameText
+              name={names.secondary}
+              rank={taxonomy?.rank}
               variant="body1"
-              sx={{
-                color: "text.secondary",
-                fontStyle: taxonNamePartFontStyle(names.secondary, taxonomy?.rank),
-              }}
-            >
-              {names.secondary.text}
-            </Typography>
+              sx={{ color: "text.secondary" }}
+            />
           )}
         </Box>
 
