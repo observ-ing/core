@@ -20,6 +20,7 @@ import { openUploadModal, setPendingUploadFiles, addToast } from "../../store/ui
 import { InRangeIndicator } from "../common/InRangeIndicator";
 import { orderTaxonNames, useTaxonNameOrder } from "../../lib/taxonNames";
 import { CloseIconButton } from "../common/CloseIconButton";
+import { TaxonNameText } from "../common/TaxonNameText";
 import { cornerPinSx, coverImageSx, heroIconSx } from "../common/layoutSx";
 
 /**
@@ -290,29 +291,21 @@ export function LiveIdView() {
                 spacing={1}
                 sx={{ alignItems: "baseline", justifyContent: "center", flexWrap: "wrap" }}
               >
-                <Typography
-                  sx={{
-                    fontStyle: topNames?.primary.scientific ? "italic" : "normal",
-                    fontWeight: 600,
-                  }}
-                >
-                  {topNames?.primary.text}
-                </Typography>
+                {topNames && (
+                  <TaxonNameText name={topNames.primary} rank="species" sx={{ fontWeight: 600 }} />
+                )}
                 {top.inRange === true && <InRangeIndicator size={16} color="success.light" />}
                 <Typography variant="body2" sx={{ opacity: 0.8 }}>
                   {Math.round(top.confidence * 100)}%
                 </Typography>
               </Stack>
               {topNames?.secondary && (
-                <Typography
+                <TaxonNameText
+                  name={topNames.secondary}
+                  rank="species"
                   variant="body2"
-                  sx={{
-                    opacity: 0.85,
-                    fontStyle: topNames.secondary.scientific ? "italic" : "normal",
-                  }}
-                >
-                  {topNames.secondary.text}
-                </Typography>
+                  sx={{ opacity: 0.85 }}
+                />
               )}
               {rest.length > 0 && (
                 <Typography variant="caption" sx={{ opacity: 0.6 }}>
