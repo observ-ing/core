@@ -6,7 +6,6 @@ import {
   Box,
   Button,
   ButtonBase,
-  Checkbox,
   Chip,
   IconButton,
   Skeleton,
@@ -47,10 +46,11 @@ import {
   type BatchObservation,
 } from "../../../lib/batchUpload";
 import { plural } from "../../../lib/utils";
-import { SelectionBox, formatBatchDate } from "../BatchCard";
+import { formatBatchDate } from "../BatchCard";
 import { BottomBar, StackedAction, StackedActions } from "./PhoneStep";
 import { ConvertingStatus } from "../ConvertingStatus";
 import { PhotoBusyOverlay } from "../PhotoBusyOverlay";
+import { SelectionCheckbox } from "../SelectionCheckbox";
 import { StatusLine } from "../StatusLine";
 
 /** Touch-sized pill for the All / Incomplete filter chips. */
@@ -198,14 +198,7 @@ function PhoneCard({
           )}
         </Box>
       </ButtonBase>
-      <Checkbox
-        checked={checked}
-        onChange={onToggle}
-        slotProps={{ input: { "aria-label": "Select observation" } }}
-        icon={<SelectionBox checked={false} size={28} />}
-        checkedIcon={<SelectionBox checked size={28} />}
-        sx={{ position: "absolute", top: 0, left: 0 }}
-      />
+      <SelectionCheckbox checked={checked} touch onChange={onToggle} />
     </Box>
   );
 }
