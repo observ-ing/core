@@ -6,6 +6,7 @@ import { buildTaxonUrl } from "../../lib/taxonSlug";
 import { useOrderedTaxonNames, useTaxonNameOrder } from "../../lib/taxonNames";
 import { ExternalLinkIconButton } from "../common/ExternalLinkIconButton";
 import { InRangeIndicator } from "../common/InRangeIndicator";
+import { TaxonNameText } from "../common/TaxonNameText";
 import { TaxonThumbnail } from "../common/TaxonThumbnail";
 import { miniIconSx, tallRowMinHeight } from "../common/layoutSx";
 
@@ -412,24 +413,18 @@ function SpeciesCard({
       />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Stack direction="row" spacing={0.75} sx={{ alignItems: "baseline", flexWrap: "wrap" }}>
-          <Typography
-            sx={{
-              fontStyle: names.primary.scientific ? "italic" : "normal",
-              fontWeight: primary ? 600 : 500,
-            }}
-          >
-            {names.primary.text}
-          </Typography>
+          <TaxonNameText
+            name={names.primary}
+            rank="species"
+            sx={{ fontWeight: primary ? 600 : 500 }}
+          />
           {names.secondary && (
-            <Typography
+            <TaxonNameText
+              name={names.secondary}
+              rank="species"
               variant="caption"
-              sx={{
-                color: "text.secondary",
-                fontStyle: names.secondary.scientific ? "italic" : "normal",
-              }}
-            >
-              {names.secondary.text}
-            </Typography>
+              sx={{ color: "text.secondary" }}
+            />
           )}
           {suggestion.inRange === true && <InRangeIndicator />}
         </Stack>
