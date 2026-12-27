@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { Box, Button, Drawer } from "@mui/material";
+import { Box, Drawer } from "@mui/material";
 import SearchOffIcon from "@mui/icons-material/SearchOff";
 import type { TreeViewDefaultItemModelProperties } from "@mui/x-tree-view";
 import {
@@ -17,7 +17,8 @@ import { TaxonDetailPanel } from "./TaxonDetailPanel";
 import { TaxonTreePanel } from "./TaxonTreePanel";
 import { TaxonDetailSkeleton } from "./TaxonDetailSkeleton";
 import { FullPageStatus } from "../common/FullPageStatus";
-import { fullPageStatusSecondaryActionSx } from "../common/layoutSx";
+import { GoBackButton } from "../common/GoBackButton";
+import { useGoBack } from "../../hooks/useGoBack";
 
 const TREE_WIDTH = 312;
 
@@ -393,13 +394,7 @@ export function TaxonExplorer() {
     };
   }, [taxon, lookupKingdom, mergeIntoTree, addChildrenToNodes, rebuildTreeFromRoot]);
 
-  const handleBack = () => {
-    if (window.history.length > 1) {
-      navigate(-1);
-    } else {
-      navigate("/");
-    }
-  };
+  const handleBack = useGoBack();
 
   const loadMoreObservations = () => {
     if (!hasMore || loadingMore) return;
@@ -492,11 +487,7 @@ export function TaxonExplorer() {
         icon={<SearchOffIcon />}
         title="Taxon not found"
         description={error || "It may have been removed, or the link you followed is incorrect."}
-        actions={
-          <Button variant="outlined" onClick={handleBack} sx={fullPageStatusSecondaryActionSx}>
-            Go Back
-          </Button>
-        }
+        actions={<GoBackButton />}
       />
     );
   }

@@ -32,7 +32,7 @@ import { ObservationGridCardSkeleton } from "../common/ObservationGridCardSkelet
 import { EmptyState } from "../common/EmptyState";
 import { LoadMoreButton } from "../common/LoadMoreButton";
 import { FullPageStatus } from "../common/FullPageStatus";
-import { fullPageStatusSecondaryActionSx } from "../common/layoutSx";
+import { GoBackButton } from "../common/GoBackButton";
 import { ProfileHeaderSkeleton } from "./ProfileHeaderSkeleton";
 import { ProfileIdentificationCardSkeleton } from "./ProfileIdentificationCardSkeleton";
 import { ProfileStat } from "./ProfileStat";
@@ -70,15 +70,7 @@ export function ProfileView() {
         icon={<SearchOffIcon />}
         title="Profile not found"
         description="No profile identifier was provided."
-        actions={
-          <Button
-            variant="outlined"
-            onClick={() => window.history.back()}
-            sx={fullPageStatusSecondaryActionSx}
-          >
-            Go Back
-          </Button>
-        }
+        actions={<GoBackButton />}
       />
     );
   }
@@ -89,15 +81,7 @@ export function ProfileView() {
         icon={<SearchOffIcon />}
         title="Unable to load profile"
         description={error instanceof Error ? error.message : "Failed to load profile."}
-        actions={
-          <Button
-            variant="outlined"
-            onClick={() => window.history.back()}
-            sx={fullPageStatusSecondaryActionSx}
-          >
-            Go Back
-          </Button>
-        }
+        actions={<GoBackButton />}
       />
     );
   }
