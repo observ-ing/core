@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect } from "storybook/test";
 import { Button } from "@mui/material";
 import { ButtonSpinner } from "./ButtonSpinner";
 
@@ -26,4 +27,8 @@ export const InButton: Story = {
       Saving...
     </Button>
   ),
+  // The spinner adds nothing to the button's name.
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Saving..." })).toBeVisible();
+  },
 };

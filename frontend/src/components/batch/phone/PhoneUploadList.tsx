@@ -135,7 +135,7 @@ export function PhoneUploadList({
               </Box>
               {o.status === "uploading" ? (
                 <StatusLine
-                  icon={<CircularProgress size={14} color="inherit" />}
+                  icon={<CircularProgress size={14} color="inherit" aria-hidden />}
                   color="primary.main"
                 >
                   Uploading

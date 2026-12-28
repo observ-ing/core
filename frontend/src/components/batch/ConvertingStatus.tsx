@@ -22,7 +22,7 @@ export function ConvertingStatus({ count, variant = "body1" }: ConvertingStatusP
       variant={variant}
       sx={{ display: "flex", alignItems: "center", gap: 0.75, color: "text.secondary" }}
     >
-      <CircularProgress size={variant === "body2" ? 14 : 16} color="inherit" />
+      <CircularProgress size={variant === "body2" ? 14 : 16} color="inherit" aria-hidden />
       Converting {plural(count, "HEIC photo")}…
     </Typography>
   );

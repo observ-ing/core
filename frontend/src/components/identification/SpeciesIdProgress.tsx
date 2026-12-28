@@ -41,7 +41,7 @@ export function SpeciesIdProgress({ readyAt, color = "text.secondary" }: Species
       role="status"
       sx={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 1, mb: 1 }}
     >
-      <CircularProgress size={16} sx={{ color }} />
+      <CircularProgress size={16} sx={{ color }} aria-hidden />
       <Typography variant="caption" sx={{ color }}>
         {counting ? `Starting up species ID… about ${secondsLeft}s` : "Identifying species..."}
       </Typography>

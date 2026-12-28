@@ -16,7 +16,7 @@ export function LoadMoreButton({ loading, onClick }: LoadMoreButtonProps) {
   return (
     <Box sx={{ p: 2, textAlign: "center" }}>
       <Button variant="text" onClick={onClick} disabled={loading}>
-        {loading ? <CircularProgress size={20} sx={{ mr: 1 }} /> : null}
+        {loading ? <CircularProgress size={20} sx={{ mr: 1 }} aria-hidden /> : null}
         Load more
       </Button>
     </Box>

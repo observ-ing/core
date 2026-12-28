@@ -233,6 +233,16 @@ const createAppTheme = (mode: PaletteMode): Theme => {
           }),
         },
       },
+      // A progress indicator has no accessible name of its own, so a bare
+      // spinner reads as just "progressbar". Name them all here; a call site
+      // that knows more passes its own `aria-label`, and a spinner beside text
+      // that already says what is happening is `aria-hidden` instead.
+      MuiCircularProgress: {
+        defaultProps: { "aria-label": "Loading" },
+      },
+      MuiLinearProgress: {
+        defaultProps: { "aria-label": "Loading" },
+      },
       MuiTab: {
         styleOverrides: {
           root: {
