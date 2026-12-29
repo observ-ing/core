@@ -1,9 +1,9 @@
-import { Typography, ToggleButtonGroup, ToggleButton } from "@mui/material";
+import { Typography } from "@mui/material";
 import { LightMode, DarkMode, SettingsBrightness } from "@mui/icons-material";
 import { usePageTitle } from "../../hooks/usePageTitle";
 import { useToast } from "../../hooks/useToast";
 import { useAppDispatch, useAppSelector } from "../../store";
-import { setThemeMode, type ThemeMode } from "../../store/uiSlice";
+import { setThemeMode } from "../../store/uiSlice";
 import { useUserPreferences } from "../../lib/query/hooks";
 import { useUpdatePreferences } from "../../lib/query/mutations";
 import { useTaxonNameOrder } from "../../lib/taxonNames";
@@ -11,6 +11,7 @@ import { PageContainer } from "../common/PageContainer";
 import { pageTitleSx } from "../common/layoutSx";
 import { LicenseSelect } from "../common/LicenseSelect";
 import { SettingsSection } from "./SettingsSection";
+import { SettingsToggleGroup } from "./SettingsToggleGroup";
 import { InatSettings } from "./InatSettings";
 
 const NO_DEFAULT = "__none__";
@@ -25,10 +26,6 @@ export function SettingsPage() {
   const defaultLicense = prefs?.defaultLicense ?? null;
   const updatePrefs = useUpdatePreferences();
   const { scientificNameFirst, setScientificNameFirst } = useTaxonNameOrder();
-
-  const handleThemeChange = (_: React.MouseEvent<HTMLElement>, value: ThemeMode | null) => {
-    if (value) dispatch(setThemeMode(value));
-  };
 
   const handleLicenseChange = (raw: string) => {
     const next = raw === NO_DEFAULT ? null : raw;
@@ -59,33 +56,31 @@ export function SettingsPage() {
         description="Choose how Observ.ing looks to you. Select a single theme, or sync with your system settings."
         sx={{ mb: 3 }}
       >
-        <ToggleButtonGroup
+        <SettingsToggleGroup
           value={themeMode}
-          exclusive
-          onChange={handleThemeChange}
-          aria-label="Theme mode"
-          sx={{
-            "& .MuiToggleButton-root": {
-              px: 3,
-              py: 1,
-              gap: 1,
-              fontWeight: 500,
+          onChange={(mode) => dispatch(setThemeMode(mode))}
+          label="Theme mode"
+          options={[
+            {
+              value: "light",
+              label: "Light",
+              ariaLabel: "Light mode",
+              icon: <LightMode fontSize="small" />,
             },
-          }}
-        >
-          <ToggleButton value="light" aria-label="Light mode">
-            <LightMode fontSize="small" />
-            Light
-          </ToggleButton>
-          <ToggleButton value="dark" aria-label="Dark mode">
-            <DarkMode fontSize="small" />
-            Dark
-          </ToggleButton>
-          <ToggleButton value="system" aria-label="System theme">
-            <SettingsBrightness fontSize="small" />
-            System
-          </ToggleButton>
-        </ToggleButtonGroup>
+            {
+              value: "dark",
+              label: "Dark",
+              ariaLabel: "Dark mode",
+              icon: <DarkMode fontSize="small" />,
+            },
+            {
+              value: "system",
+              label: "System",
+              ariaLabel: "System theme",
+              icon: <SettingsBrightness fontSize="small" />,
+            },
+          ]}
+        />
       </SettingsSection>
 
       <SettingsSection
@@ -93,24 +88,15 @@ export function SettingsPage() {
         description="Choose which name comes first wherever a taxon's common and scientific names are shown together. Taxa without a common name always show the scientific name."
         sx={{ mb: 3 }}
       >
-        <ToggleButtonGroup
+        <SettingsToggleGroup
           value={scientificNameFirst ? "scientific" : "common"}
-          exclusive
-          onChange={(_, value: string | null) => {
-            if (value) setScientificNameFirst(value === "scientific");
-          }}
-          aria-label="Taxon name order"
-          sx={{
-            "& .MuiToggleButton-root": {
-              px: 3,
-              py: 1,
-              fontWeight: 500,
-            },
-          }}
-        >
-          <ToggleButton value="common">Common name first</ToggleButton>
-          <ToggleButton value="scientific">Scientific name first</ToggleButton>
-        </ToggleButtonGroup>
+          onChange={(order) => setScientificNameFirst(order === "scientific")}
+          label="Taxon name order"
+          options={[
+            { value: "common", label: "Common name first" },
+            { value: "scientific", label: "Scientific name first" },
+          ]}
+        />
       </SettingsSection>
 
       {user && (
