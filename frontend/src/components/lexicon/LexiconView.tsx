@@ -18,7 +18,7 @@ import {
 import { labelChipSx, valueChipSx } from "../common/chipSx";
 import { denseTableCellSx } from "../common/layoutSx";
 import { monoStack } from "../../theme";
-import { ExpandToggleButton } from "../common/ExpandToggleButton";
+import { ExpandChevron } from "../common/ExpandChevron";
 import { PageHeader } from "../common/PageHeader";
 
 // Eagerly import all lexicons at build time via the @lexicons alias.
@@ -241,10 +241,9 @@ function DefSection({ name, def }: { name: string; def: LexiconDef }) {
         role="button"
         tabIndex={0}
         aria-expanded={open}
-        aria-label={`#${name}`}
         onKeyDown={handleKeyDown}
       >
-        <ExpandToggleButton expanded={open} />
+        <ExpandChevron expanded={open} />
         <Typography variant="subtitle2" component="code" sx={{ fontFamily: monoStack }}>
           #{name}
         </Typography>

@@ -140,34 +140,28 @@ test.describe("Taxon detail page", () => {
 
   test("toggles the Media and Description collapsible sections", async ({ page }) => {
     const descriptionBody = page.getByText(DESCRIPTION_TEXT);
-    const expandToggle = page.getByRole("button", { name: "Expand section" });
-    const collapseToggle = page.getByRole("button", { name: "Collapse section" });
+    const media = page.getByRole("button", { name: "Media" });
+    const description = page.getByRole("button", { name: "Description" });
 
-    // Initial state: Media is collapsed (one "Expand section" chevron) and
-    // Description is expanded by default (one "Collapse section" chevron, body
-    // visible).
+    // Initial state: Media is collapsed; Description is expanded by default.
     await expect(page.getByRole("heading", { name: "Media", level: 6 })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Description", level: 6 })).toBeVisible();
-    await expect(expandToggle).toHaveCount(1);
-    await expect(collapseToggle).toHaveCount(1);
+    await expect(media).toHaveAttribute("aria-expanded", "false");
+    await expect(description).toHaveAttribute("aria-expanded", "true");
     await expect(descriptionBody).toBeVisible();
 
-    // Collapse the Description section via its chevron (unambiguous while it's
-    // the only expanded section) — its body should disappear.
-    await collapseToggle.click();
+    // Collapse Description via its header — its body should disappear.
+    await description.click();
+    await expect(description).toHaveAttribute("aria-expanded", "false");
     await expect(descriptionBody).not.toBeVisible();
 
-    // Re-expand it by clicking the section header row (the whole header is
-    // clickable). The body returns.
+    // Re-expand it by clicking the title text: the whole header is clickable.
     await page.getByRole("heading", { name: "Description", level: 6 }).click();
     await expect(descriptionBody).toBeVisible();
 
-    // Expand the Media section ("Expand section" is unique again now that
-    // Description is open). Both sections are then expanded, so the page has
-    // two "Collapse section" chevrons and no "Expand section" chevron — proof
-    // the Media chevron flipped and its body mounted.
-    await expandToggle.click();
-    await expect(page.getByRole("button", { name: "Expand section" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Collapse section" })).toHaveCount(2);
+    // Expanding Media leaves Description open.
+    await media.click();
+    await expect(media).toHaveAttribute("aria-expanded", "true");
+    await expect(description).toHaveAttribute("aria-expanded", "true");
   });
 });

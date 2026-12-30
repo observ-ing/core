@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, within } from "storybook/test";
 import { Typography } from "@mui/material";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { CollapsibleSection } from "./CollapsibleSection";
@@ -32,5 +33,17 @@ export const WithIconAndCount: Story = {
     defaultExpanded: true,
     icon: <InfoOutlinedIcon sx={sectionIconSx} />,
     trailing: <CountChip count={3} />,
+  },
+  // The header is the section's only button, its name includes the count, and
+  // one Tab reaches it.
+  play: async ({ canvasElement }) => {
+    const header = within(canvasElement).getByRole("button", { name: "Section title 3" });
+    await expect(header).toHaveAttribute("aria-expanded", "true");
+    await userEvent.tab();
+    await expect(header).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(header).toHaveAttribute("aria-expanded", "false");
+    await userEvent.keyboard("{Enter}");
+    await expect(header).toHaveAttribute("aria-expanded", "true");
   },
 };
