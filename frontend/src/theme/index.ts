@@ -111,7 +111,9 @@ const darkPalette = {
   text: {
     primary: "#fafafa",
     secondary: "#999",
-    disabled: "#666",
+    // Also the app's tertiary text color (timestamps, captions, empty states),
+    // so it holds WCAG AA contrast (4.5:1) — see index.test.ts.
+    disabled: "#878787",
   },
   warning: {
     main: "#f59e0b",
@@ -146,7 +148,8 @@ const lightPalette = {
   text: {
     primary: "#1a1a18",
     secondary: "#5b5445",
-    disabled: "#8c836d",
+    // Tertiary text too, so it holds AA contrast like the dark-mode token.
+    disabled: "#6f6753",
   },
   warning: {
     main: "#b45309",
