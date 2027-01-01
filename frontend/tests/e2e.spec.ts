@@ -5,6 +5,7 @@ import {
   revealCoordinateInputs,
   searchTaxa,
 } from "./helpers/navigation";
+import { mockJson } from "./helpers/mock-api";
 import { mockTaxaSearchRoute } from "./helpers/mock-taxa";
 import { exifJpeg } from "./helpers/exif-jpeg";
 import { AtpAgent } from "@atproto/api";
@@ -226,6 +227,45 @@ test.describe("E2E CRUD flow", () => {
     await expect(page.getByText(/May 21, 2024\s*–\s*May 23, 2024/)).toBeVisible({
       timeout: 10_000,
     });
+  });
+
+  // The appview's Content-Security-Policy used to block reading a just-picked
+  // photo from its blob: preview URL, so visual ID on upload always failed.
+  // Only this suite serves the app with that header.
+  test("visual ID can read a just-picked photo under the CSP", async ({ page }) => {
+    const sent: { image: string }[] = [];
+    await mockJson(page, "**/api/species-id/status*", { ready: true });
+    await page.route("**/api/species-id", (route) => {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({
+        json: {
+          suggestions: [{ scientificName: "Quercus agrifolia", confidence: 0.9 }],
+          modelVersion: "test",
+          inferenceTimeMs: 1,
+        },
+      });
+    });
+
+    const document = await page.goto("/");
+    expect(document?.headers()["content-security-policy"]).toContain("connect-src");
+
+    await openUploadModal(page);
+    const dialog = page.getByRole("dialog");
+    const photo = exifJpeg({
+      dateTimeOriginal: "2024:05:21 08:00:00",
+      offsetTimeOriginal: "-07:00",
+      latitude: 37.7749,
+      longitude: -122.4194,
+      accuracyMeters: 10,
+    });
+    await dialog
+      .locator('input[type="file"]')
+      .setInputFiles({ name: "oak.jpg", mimeType: "image/jpeg", buffer: photo });
+    await gotoUploadStep(page, "Identify");
+    await dialog.getByRole("button", { name: "Visual ID" }).click();
+
+    await expect(dialog.getByText("Quercus agrifolia")).toBeVisible();
+    expect(sent.map((body) => body.image)).toEqual([photo.toString("base64")]);
   });
 
   // Regression test for #1025: an edit used to rebuild the PDS record from the

@@ -136,6 +136,7 @@ pub async fn check_origin(policy: Arc<OriginPolicy>, req: Request, next: Next) -
 ///   Wikimedia, ...) and avatars arrive as URLs from many sources.
 /// - `connect-src` lists the APIs the frontend calls directly: the map tile
 ///   and style hosts, Nominatim place search, and Wikidata/Wikimedia Commons.
+///   `blob:` is for visual ID, which fetches the picked photo's preview URL.
 /// - MapLibre runs its worker from a bundle file and spawns from `blob:`.
 ///
 /// Production adds [`UPGRADE_INSECURE_REQUESTS`].
@@ -145,7 +146,7 @@ pub const FRONTEND_CSP: &str = concat!(
     "style-src 'self' 'unsafe-inline'; ",
     "img-src 'self' data: blob: https:; ",
     "font-src 'self' data:; ",
-    "connect-src 'self' https://api.maptiler.com https://*.cartocdn.com ",
+    "connect-src 'self' blob: https://api.maptiler.com https://*.cartocdn.com ",
     "https://nominatim.openstreetmap.org https://query.wikidata.org ",
     "https://commons.wikimedia.org; ",
     "worker-src 'self' blob:; ",
@@ -247,6 +248,17 @@ mod tests {
         );
         let js = respond("text/javascript").await;
         assert!(!js.headers().contains_key("Content-Security-Policy"));
+    }
+
+    /// Visual ID on upload reads the picked photo by fetching its `blob:`
+    /// preview URL, which `'self'` doesn't cover.
+    #[test]
+    fn frontend_csp_lets_the_page_fetch_blob_urls() {
+        let connect_src = FRONTEND_CSP
+            .split("; ")
+            .find(|d| d.starts_with("connect-src "))
+            .unwrap();
+        assert!(connect_src.split(' ').any(|source| source == "blob:"));
     }
 
     #[test]
