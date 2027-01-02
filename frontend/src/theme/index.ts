@@ -157,6 +157,14 @@ const lightPalette = {
   error: {
     main: "#b91c1c",
   },
+  info: {
+    // Outlined info chips ("Observer's ID", "New taxon") use this as text, and
+    // MUI's default #0288d1 misses AA on the light surfaces. `light` and `dark`
+    // are MUI's own, so the offline banner's tint stays as it was.
+    light: "#03a9f4",
+    main: "#026aa7",
+    dark: "#01579b",
+  },
   divider: "#e2dbca",
   placeholder: "#efe7d4",
   iucn: iucnColors,
