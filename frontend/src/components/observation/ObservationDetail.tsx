@@ -1,11 +1,10 @@
 import { lazy, Suspense, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import {
   Box,
   Container,
   Divider,
   Typography,
-  Button,
   Stack,
   IconButton,
   ButtonBase,
@@ -62,7 +61,8 @@ import { DetailListItem, detailIconSx } from "../common/DetailListItem";
 import { RecordOverflowMenu } from "../common/RecordOverflowMenu";
 import { CenteredSpinner } from "../common/CenteredSpinner";
 import { FullPageStatus } from "../common/FullPageStatus";
-import { fullPageStatusSecondaryActionSx } from "../common/layoutSx";
+import { GoBackButton } from "../common/GoBackButton";
+import { useGoBack } from "../../hooks/useGoBack";
 import { formatEventDate, buildOccurrenceAtUri, getErrorMessage } from "../../lib/utils";
 import { getLicenseLabel } from "../../lib/licenses";
 import { orderTaxonNames, useTaxonNameOrder } from "../../lib/taxonNames";
@@ -78,7 +78,6 @@ const remarkSx = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
 
 export function ObservationDetail() {
   const { did, rkey } = useParams<{ did: string; rkey: string }>();
-  const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const toast = useToast();
   const user = useAppSelector((state) => state.auth.user);
@@ -111,13 +110,7 @@ export function ObservationDetail() {
     observation?.communityId || observation?.effectiveTaxonomy?.scientificName || "Observation",
   );
 
-  const handleBack = () => {
-    if (window.history.length > 1) {
-      navigate(-1);
-    } else {
-      navigate("/");
-    }
-  };
+  const handleBack = useGoBack();
 
   if (loading) {
     return (
@@ -136,11 +129,7 @@ export function ObservationDetail() {
           icon={<SearchOffIcon />}
           title={atUri ? "Observation not found" : "No observation URI provided"}
           description="It may have been deleted, or the link you followed is incorrect."
-          actions={
-            <Button variant="outlined" onClick={handleBack} sx={fullPageStatusSecondaryActionSx}>
-              Go Back
-            </Button>
-          }
+          actions={<GoBackButton />}
         />
       </Box>
     );

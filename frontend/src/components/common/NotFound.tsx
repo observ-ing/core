@@ -2,7 +2,8 @@ import { Link } from "react-router-dom";
 import { Typography, Button } from "@mui/material";
 import SearchOffIcon from "@mui/icons-material/SearchOff";
 import { FullPageStatus } from "./FullPageStatus";
-import { fullPageStatusPrimaryActionSx, fullPageStatusSecondaryActionSx } from "./layoutSx";
+import { GoBackButton } from "./GoBackButton";
+import { fullPageStatusPrimaryActionSx } from "./layoutSx";
 
 export function NotFound() {
   return (
@@ -38,14 +39,7 @@ export function NotFound() {
           >
             Go home
           </Button>
-          <Button
-            onClick={() => window.history.back()}
-            variant="outlined"
-            color="inherit"
-            sx={fullPageStatusSecondaryActionSx}
-          >
-            Go back
-          </Button>
+          <GoBackButton color="inherit" />
         </>
       }
     />
