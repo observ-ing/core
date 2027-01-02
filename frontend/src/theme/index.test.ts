@@ -21,4 +21,9 @@ describe.each([
       expect(getContrastRatio(palette.text[token], background)).toBeGreaterThanOrEqual(WCAG_AA);
     });
   }
+
+  // Outlined info chips use `info.main` as their label color.
+  it.each(Object.entries(surfaces))("info.main meets AA on %s", (_surface, background) => {
+    expect(getContrastRatio(palette.info.main, background)).toBeGreaterThanOrEqual(WCAG_AA);
+  });
 });
