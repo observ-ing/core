@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Box, Collapse } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material/styles";
 import { Section, SectionHeader, SECTION_PADDING } from "./Section";
-import { ExpandToggleButton } from "./ExpandToggleButton";
+import { ExpandChevron } from "./ExpandChevron";
 
 // The toggle target is the same box whether open or closed: the header row
 // bleeds out to fill the card's full width and padding (negative top/side
@@ -70,14 +70,13 @@ export function CollapsibleSection({
       <SectionHeader
         onClick={toggle}
         expanded={expanded}
-        {...(typeof title === "string" ? { "aria-label": title } : {})}
         {...(icon != null ? { icon } : {})}
         title={title}
         sx={headerSx}
         trailing={
           <>
             {trailing}
-            <ExpandToggleButton expanded={expanded} />
+            <ExpandChevron expanded={expanded} />
           </>
         }
       />

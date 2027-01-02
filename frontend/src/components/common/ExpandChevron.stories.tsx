@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ExpandToggleButton } from "./ExpandToggleButton";
+import { ExpandChevron } from "./ExpandChevron";
 
 const meta = {
-  title: "Common/ExpandToggleButton",
-  component: ExpandToggleButton,
+  title: "Common/ExpandChevron",
+  component: ExpandChevron,
   tags: ["autodocs"],
-} satisfies Meta<typeof ExpandToggleButton>;
+} satisfies Meta<typeof ExpandChevron>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
