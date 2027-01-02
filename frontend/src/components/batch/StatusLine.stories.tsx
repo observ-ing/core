@@ -23,7 +23,7 @@ export const Queued: Story = {};
 /** Mid-upload row on the phone upload list, with a spinner as the glyph. */
 export const PhoneUploading: Story = {
   args: {
-    icon: <CircularProgress size={14} color="inherit" />,
+    icon: <CircularProgress size={14} color="inherit" aria-hidden />,
     color: "primary.main",
     children: "Uploading",
   },

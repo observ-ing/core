@@ -11,7 +11,14 @@ export function PendingBadge() {
   return (
     <Chip
       size="small"
-      icon={<CircularProgress size={12} thickness={6} sx={{ color: "inherit !important" }} />}
+      icon={
+        <CircularProgress
+          size={12}
+          thickness={6}
+          sx={{ color: "inherit !important" }}
+          aria-hidden
+        />
+      }
       label="Processing…"
       sx={[
         cornerPinSx("top-left"),

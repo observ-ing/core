@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect } from "storybook/test";
 import { CenteredSpinner } from "./CenteredSpinner";
 
 const meta = {
@@ -17,7 +18,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = {};
+/** The spinner's accessible name comes from the theme's progress defaults. */
+export const Default: Story = {
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("progressbar", { name: "Loading" })).toBeVisible();
+  },
+};
 
 export const Primary: Story = {
   args: {
