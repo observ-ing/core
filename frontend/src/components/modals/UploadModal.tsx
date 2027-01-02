@@ -763,20 +763,22 @@ export function UploadModal() {
 
   return (
     <>
-      <ModalOverlay open={isOpen} onClose={handleRequestClose}>
-        <Typography variant="h5" sx={{ mb: isDuplicateMode ? 0.5 : 2 }}>
-          {isEditMode
+      <ModalOverlay
+        open={isOpen}
+        onClose={handleRequestClose}
+        title={
+          isEditMode
             ? "Edit Observation"
             : isDuplicateMode
               ? "Duplicate Observation"
-              : "New Observation"}
-        </Typography>
-        {isDuplicateMode && (
-          <Typography variant="body2" sx={{ color: "text.secondary", mb: 2 }}>
-            A new observation of another organism in the same photos, at the same time and place.
-            The photos are shared, not copied.
-          </Typography>
-        )}
+              : "New Observation"
+        }
+        description={
+          isDuplicateMode
+            ? "A new observation of another organism in the same photos, at the same time and place. The photos are shared, not copied."
+            : undefined
+        }
+      >
         <form onSubmit={handleSubmit}>
           <input
             type="file"
